@@ -35,15 +35,6 @@ struct PopoverView: View {
             HStack(spacing: 5) {
                 Text("Health \(Int(model.vitality.rounded()))%")
                     .font(.headline.monospacedDigit())
-                if model.testMode {
-                    Text("TEST")
-                        .font(.caption2.bold())
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Color.orange.opacity(0.2))
-                        .foregroundColor(.orange)
-                        .cornerRadius(3)
-                }
                 Spacer()
                 Text(statusRightLabel)
                     .font(.caption)
@@ -140,7 +131,6 @@ struct PopoverView: View {
             }
 
             toggleRow("Sound", isOn: $model.soundEnabled)
-            toggleRow("Test (5%/s)", isOn: $model.testMode)
             toggleRow(
                 "Launch at login",
                 isOn: Binding(
@@ -191,17 +181,22 @@ struct PopoverView: View {
                     .controlSize(.mini)
                 }
             } else {
-                Button {
-                    confirmingQuit = true
-                } label: {
-                    Text("Quit SquatBar")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 2)
-                        .contentShape(Rectangle())
+                HStack {
+                    Button {
+                        confirmingQuit = true
+                    } label: {
+                        Text("Quit SquatBar")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .padding(.vertical, 2)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Text("v\(appVersion)")
+                        .font(.caption2)
+                        .foregroundColor(.secondary.opacity(0.7))
                 }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -245,6 +240,10 @@ struct PopoverView: View {
         case .squatTime: return .orange
         case .critical, .dead: return .red
         }
+    }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {

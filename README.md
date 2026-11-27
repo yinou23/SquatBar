@@ -9,7 +9,6 @@ A lightweight, native macOS menu bar app that monitors sedentary computer use as
 - **One-click check-in & undo:** Configurable default squat count (`1–100`, `1 squat = +5%`), with inline undo until the popover closes.
 - **Daily & lifetime stats:** UTC-day exercise streak, survival streak, daily squats/sessions, screen time, and lifetime bests stored locally in `~/Library/Application Support/SquatBar/stats.json`.
 - **Non-intrusive reminders:** Soft macOS system sounds at 40%, 20%, and 0% (once at 0%, no modal popups), plus a gentle 23:00 UTC daily nudge if no squats have been logged.
-- **Isolated test mode (`5%/s`):** Snapshots real state on entry and restores it on exit without touching `stats.json`.
 
 ## Requirements
 - macOS 13.0 (Ventura) or later
