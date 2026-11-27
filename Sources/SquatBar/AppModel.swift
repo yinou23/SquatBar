@@ -1,0 +1,431 @@
+import Foundation
+import AppKit
+import SquatBarCore
+
+@MainActor
+final class AppModel: ObservableObject {
+    private static let soundEnabledKey = "SquatBar.soundEnabled"
+    private static let defaultSquatCountKey = "SquatBar.defaultSquatCount"
+    private static let saveIntervalSeconds: TimeInterval = 30.0
+
+    @Published private(set) var vitality: Double = 100.0
+    @Published private(set) var stage: VitalityStage = .energetic
+    @Published private(set) var activityState: ActivityState = .counting
+    @Published private(set) var sittingMinutes: Int = 0
+    @Published private(set) var todaySquats: Int = 0
+    @Published private(set) var todaySessions: Int = 0
+    @Published private(set) var todayActiveSeconds: TimeInterval = 0
+    @Published private(set) var exerciseStreak: Int = 0
+    @Published private(set) var survivalStreak: Int = 0
+    @Published private(set) var lifetimeSquats: Int = 0
+    @Published private(set) var lifetimeActiveSeconds: TimeInterval = 0
+    @Published private(set) var longestExerciseStreak: Int = 0
+    @Published private(set) var longestSurvivalStreak: Int = 0
+    @Published private(set) var menuBarIcon: NSImage = MenuBarIconRenderer.render(
+        stage: .energetic, animFrame: 0, showNudge: false
+    )
+    @Published private(set) var canUndoCheckIn: Bool = false
+    @Published private(set) var lastUndoCount: Int?
+    @Published private(set) var launchAtLogin: Bool = false
+    @Published private(set) var launchAtLoginError: String?
+
+    @Published var soundEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(soundEnabled, forKey: Self.soundEnabledKey)
+            reminderPolicy.soundEnabled = soundEnabled
+        }
+    }
+
+    @Published var defaultSquatCount: Int {
+        didSet {
+            let clamped = min(100, max(1, defaultSquatCount))
+            if clamped != defaultSquatCount {
+                defaultSquatCount = clamped
+                return
+            }
+            UserDefaults.standard.set(clamped, forKey: Self.defaultSquatCountKey)
+        }
+    }
+
+    @Published var testMode: Bool = false {
+        didSet {
+            guard testMode != oldValue else { return }
+            if testMode {
+                enterTestMode()
+            } else {
+                exitTestMode()
+            }
+        }
+    }
+
+    private struct RealStateSnapshot {
+        let engineState: EngineState
+        let reminderPolicy: ReminderPolicy
+        let statsBook: StatsBook
+    }
+
+    private struct UndoSnapshot {
+        let previousEngineState: EngineState
+        let previousReminderPolicy: ReminderPolicy
+        let dateKey: String
+        let count: Int
+    }
+
+    private var engine: VitalityEngine
+    private var reminderPolicy: ReminderPolicy
+    private var statsBook: StatsBook
+    private let store: StateStore
+    private let sensor: ActivitySensing
+    private let soundPlayer: SoundPlayer
+    private var systemMonitor: SystemEventMonitor?
+    private var logicTimer: Timer?
+    private var animTimer: Timer?
+
+    private var lastTickUptime: TimeInterval
+    private var isAway: Bool = false
+    private var awayStartedAt: Date?
+    private var secondsSinceLastSave: TimeInterval = 0
+    private var animFrame: Int = 0
+    private var animSubTick: Int = 0
+    private var savedRealSnapshot: RealStateSnapshot?
+    private var undoSnapshot: UndoSnapshot?
+
+    init(
+        store: StateStore = FileJSONStore(),
+        sensor: ActivitySensing = SystemActivitySensor(),
+        soundPlayer: SoundPlayer = SoundPlayer()
+    ) {
+        self.store = store
+        self.sensor = sensor
+        self.soundPlayer = soundPlayer
+
+        let savedSound: Bool
+        if UserDefaults.standard.object(forKey: Self.soundEnabledKey) != nil {
+            savedSound = UserDefaults.standard.bool(forKey: Self.soundEnabledKey)
+        } else {
+            savedSound = true
+        }
+        self.soundEnabled = savedSound
+
+        let savedDefaultCount = UserDefaults.standard.integer(forKey: Self.defaultSquatCountKey)
+        self.defaultSquatCount = (1...100).contains(savedDefaultCount) ? savedDefaultCount : 10
+
+        let now = Date()
+        if let loaded = try? store.load() {
+            self.statsBook = StatsBook(user: loaded.user, days: loaded.days)
+            self.reminderPolicy = ReminderPolicy(
+                soundEnabled: savedSound,
+                lastDailyReminderDate: loaded.lastDailyReminderDate
+            )
+            var loadedEngine = VitalityEngine(state: EngineState(vitality: loaded.vitality))
+            let offlineSeconds = now.timeIntervalSince(loaded.vitalityUpdatedAt)
+            if offlineSeconds > 0 {
+                loadedEngine.reconcileAbsence(seconds: offlineSeconds, constants: .normal)
+            }
+            self.engine = loadedEngine
+        } else {
+            self.statsBook = StatsBook()
+            self.reminderPolicy = ReminderPolicy(soundEnabled: savedSound)
+            self.engine = VitalityEngine(state: EngineState(vitality: 100.0))
+        }
+
+        self.lastTickUptime = ProcessInfo.processInfo.systemUptime
+        self.launchAtLogin = LaunchAtLogin.isEnabled
+
+        syncPublished(now: now)
+        setupSystemMonitor()
+        startTimers()
+    }
+
+    deinit {
+        logicTimer?.invalidate()
+        animTimer?.invalidate()
+    }
+
+    // MARK: - User actions
+
+    func previewGain(count: Int) -> Double {
+        engine.previewGain(.squat, count: count)
+    }
+
+    func checkIn(count: Int) {
+        let now = Date()
+        let dateKey = UTCDay.key(for: now)
+
+        undoSnapshot = UndoSnapshot(
+            previousEngineState: engine.state,
+            previousReminderPolicy: reminderPolicy,
+            dateKey: dateKey,
+            count: count
+        )
+
+        let result = engine.checkIn(.squat, count: count)
+        reminderPolicy.onCheckIn()
+        statsBook.recordCheckIn(
+            exercise: .squat,
+            count: count,
+            vitalityGain: result.actualVitalityGain,
+            at: now
+        )
+        if !testMode {
+            persistNow(at: now)
+        }
+        canUndoCheckIn = true
+        lastUndoCount = count
+        syncPublished(now: now)
+    }
+
+    func undoLastCheckIn() {
+        guard let snap = undoSnapshot else { return }
+        let now = Date()
+        engine.state = snap.previousEngineState
+        reminderPolicy = snap.previousReminderPolicy
+        reminderPolicy.soundEnabled = soundEnabled
+        statsBook.undoLastCheckIn(on: snap.dateKey, at: now)
+        clearUndo()
+        if !testMode {
+            persistNow(at: now)
+        }
+        syncPublished(now: now)
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLogin.setEnabled(enabled)
+            launchAtLogin = LaunchAtLogin.isEnabled
+            launchAtLoginError = nil
+        } catch {
+            launchAtLogin = LaunchAtLogin.isEnabled
+            launchAtLoginError = "Failed to update login item"
+        }
+    }
+
+    func popoverDidOpen() {
+        reminderPolicy.dismissDailyNudge()
+        launchAtLogin = LaunchAtLogin.isEnabled
+        syncPublished(now: Date())
+    }
+
+    func popoverDidClose() {
+        clearUndo()
+    }
+
+    // MARK: - Test mode isolation
+
+    private func enterTestMode() {
+        let now = Date()
+        persistNow(at: now)
+        clearUndo()
+        savedRealSnapshot = RealStateSnapshot(
+            engineState: engine.state,
+            reminderPolicy: reminderPolicy,
+            statsBook: statsBook
+        )
+        engine = VitalityEngine(state: EngineState(vitality: 100.0))
+        reminderPolicy = ReminderPolicy(soundEnabled: soundEnabled)
+        syncPublished(now: now)
+    }
+
+    private func exitTestMode() {
+        clearUndo()
+        if let snap = savedRealSnapshot {
+            engine.state = snap.engineState
+            reminderPolicy = snap.reminderPolicy
+            reminderPolicy.soundEnabled = soundEnabled
+            statsBook = snap.statsBook
+            savedRealSnapshot = nil
+        }
+        syncPublished(now: Date())
+    }
+
+    private func clearUndo() {
+        undoSnapshot = nil
+        canUndoCheckIn = false
+        lastUndoCount = nil
+    }
+
+    // MARK: - Timers & system events
+
+    private func setupSystemMonitor() {
+        systemMonitor = SystemEventMonitor(
+            onAway: { [weak self] in
+                Task { @MainActor in self?.handleAway() }
+            },
+            onReturn: { [weak self] in
+                Task { @MainActor in self?.handleReturn() }
+            },
+            onTerminate: { [weak self] in
+                Task { @MainActor in self?.handleTerminate() }
+            }
+        )
+    }
+
+    private func startTimers() {
+        let logic = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.handleTick() }
+        }
+        RunLoop.main.add(logic, forMode: .common)
+        logicTimer = logic
+
+        // Lightweight animation timer for centered heartbeat pulse
+        let anim = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.handleAnimationTick() }
+        }
+        RunLoop.main.add(anim, forMode: .common)
+        animTimer = anim
+    }
+
+    private func handleAnimationTick() {
+        // Freeze movement while paused, recovering, or away to stay calm and save CPU
+        guard activityState.isCounting else { return }
+
+        animSubTick += 1
+        // Healthy pulses calmly and slowly; lower vitality pulses faster
+        let stepDivisor: Int
+        switch stage {
+        case .energetic: stepDivisor = 4   // 0.60s per frame (calm, slow)
+        case .worried:   stepDivisor = 3   // 0.45s per frame
+        case .squatTime: stepDivisor = 2   // 0.30s per frame
+        case .critical:  stepDivisor = 1   // 0.15s per frame (fast, urgent)
+        case .dead:      stepDivisor = 5   // 0.75s per frame (soft red dot pulse)
+        }
+
+        if animSubTick >= stepDivisor {
+            animSubTick = 0
+            animFrame = (animFrame + 1) % 4
+            menuBarIcon = MenuBarIconRenderer.render(
+                stage: stage,
+                animFrame: animFrame,
+                showNudge: reminderPolicy.isDailyNudgeActive
+            )
+        }
+    }
+
+    private func handleAway() {
+        guard !isAway else { return }
+        let now = Date()
+        isAway = true
+        awayStartedAt = now
+        engine.state.activityState = .away
+        if !testMode {
+            persistNow(at: now)
+        }
+        syncPublished(now: now)
+    }
+
+    private func handleReturn() {
+        guard isAway else { return }
+        let now = Date()
+        isAway = false
+        if let started = awayStartedAt {
+            let elapsed = now.timeIntervalSince(started)
+            if elapsed > 0 {
+                let constants: TimeConstants = testMode ? .test : .normal
+                engine.reconcileAbsence(seconds: elapsed, constants: constants)
+            }
+        }
+        awayStartedAt = nil
+        lastTickUptime = ProcessInfo.processInfo.systemUptime
+        if !testMode {
+            persistNow(at: now)
+        }
+        syncPublished(now: now)
+    }
+
+    private func handleTerminate() {
+        if testMode {
+            exitTestMode()
+        }
+        persistNow(at: Date())
+    }
+
+    private func handleTick() {
+        let nowUptime = ProcessInfo.processInfo.systemUptime
+        let dt = nowUptime - lastTickUptime
+        lastTickUptime = nowUptime
+        guard dt > 0 else { return }
+
+        let now = Date()
+        let constants: TimeConstants = testMode ? .test : .normal
+        let sample = sensor.sample(isAway: isAway)
+
+        let engineEvents = engine.tick(sample: sample, dt: dt, constants: constants)
+
+        if !testMode {
+            if engine.state.activityState.isCounting {
+                statsBook.recordActive(seconds: dt, at: now)
+            }
+            if engineEvents.contains(.hitZero) {
+                statsBook.recordHitZero(at: now)
+            }
+        }
+
+        let todayCount = statsBook.record(for: now).squatCount
+        let reminderEvents = reminderPolicy.evaluate(
+            engineState: engine.state,
+            engineEvents: engineEvents,
+            todaySquatCount: todayCount,
+            now: now,
+            dt: dt,
+            constants: constants
+        )
+
+        for event in reminderEvents {
+            switch event {
+            case .playSound(let name):
+                soundPlayer.play(named: name)
+            case .dailyNudge:
+                if !testMode {
+                    persistNow(at: now)
+                }
+            }
+        }
+
+        if !testMode {
+            secondsSinceLastSave += dt
+            if secondsSinceLastSave >= Self.saveIntervalSeconds {
+                persistNow(at: now)
+            }
+        }
+
+        syncPublished(now: now)
+    }
+
+    private func persistNow(at now: Date) {
+        guard !testMode else { return }
+        secondsSinceLastSave = 0
+        let persisted = PersistedState(
+            schemaVersion: PersistedState.currentSchemaVersion,
+            user: statsBook.user,
+            vitality: engine.state.vitality,
+            vitalityUpdatedAt: now,
+            lastDailyReminderDate: reminderPolicy.lastDailyReminderDate,
+            days: statsBook.days
+        )
+        try? store.save(persisted)
+    }
+
+    private func syncPublished(now: Date) {
+        vitality = engine.state.vitality
+        stage = engine.state.stage
+        activityState = engine.state.activityState
+        sittingMinutes = Int(engine.state.sittingSeconds / 60.0)
+
+        let today = statsBook.record(for: now)
+        todaySquats = today.squatCount
+        todaySessions = today.sessionCount
+        todayActiveSeconds = today.activeSeconds
+        exerciseStreak = statsBook.exerciseStreak(at: now)
+        survivalStreak = statsBook.survivalStreak(at: now)
+        lifetimeSquats = statsBook.lifetimeSquats
+        lifetimeActiveSeconds = statsBook.lifetimeActiveSeconds
+        longestExerciseStreak = statsBook.longestExerciseStreak
+        longestSurvivalStreak = statsBook.longestSurvivalStreak
+
+        menuBarIcon = MenuBarIconRenderer.render(
+            stage: stage,
+            animFrame: animFrame,
+            showNudge: reminderPolicy.isDailyNudgeActive
+        )
+    }
+}

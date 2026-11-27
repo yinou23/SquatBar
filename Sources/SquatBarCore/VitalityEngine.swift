@@ -1,0 +1,211 @@
+import Foundation
+
+public enum EngineEvent: Equatable, Sendable {
+    case crossedThreshold(Int)
+    case stageChanged(from: VitalityStage, to: VitalityStage)
+    case hitZero
+}
+
+public struct CheckInResult: Equatable, Sendable {
+    public let exercise: Exercise
+    public let count: Int
+    public let actualVitalityGain: Double
+    public let newVitality: Double
+
+    public init(
+        exercise: Exercise,
+        count: Int,
+        actualVitalityGain: Double,
+        newVitality: Double
+    ) {
+        self.exercise = exercise
+        self.count = count
+        self.actualVitalityGain = actualVitalityGain
+        self.newVitality = newVitality
+    }
+}
+
+public struct EngineState: Codable, Equatable, Sendable {
+    public static let thresholds: [Int] = [40, 20, 0]
+
+    public var vitality: Double
+    public var activityState: ActivityState
+    public var idleSeconds: TimeInterval
+    public var sittingSeconds: TimeInterval
+    public var armedThresholds: Set<Int>
+
+    public var roundedVitality: Double {
+        (vitality * 100.0).rounded() / 100.0
+    }
+
+    public var stage: VitalityStage {
+        VitalityStage.from(vitality: vitality)
+    }
+
+    public init(
+        vitality: Double = 100.0,
+        activityState: ActivityState = .counting,
+        idleSeconds: TimeInterval = 0,
+        sittingSeconds: TimeInterval = 0,
+        armedThresholds: Set<Int>? = nil
+    ) {
+        let clamped = min(100.0, max(0.0, vitality))
+        self.vitality = clamped
+        self.activityState = activityState
+        self.idleSeconds = max(0, idleSeconds)
+        self.sittingSeconds = max(0, sittingSeconds)
+        if let armedThresholds {
+            self.armedThresholds = armedThresholds
+        } else {
+            let rounded = (clamped * 100.0).rounded() / 100.0
+            self.armedThresholds = Set(Self.thresholds.filter { rounded > Double($0) })
+        }
+    }
+}
+
+public struct VitalityEngine: Equatable, Sendable {
+    public var state: EngineState
+
+    public init(state: EngineState = EngineState()) {
+        self.state = state
+    }
+
+    /// Advance the state machine by `dt` seconds with the latest activity sample.
+    @discardableResult
+    public mutating func tick(
+        sample: ActivitySample,
+        dt: TimeInterval,
+        constants: TimeConstants = .normal
+    ) -> [EngineEvent] {
+        guard dt > 0 else { return [] }
+
+        let oldStage = state.stage
+
+        if sample.isAway {
+            state.activityState = .away
+            return []
+        }
+
+        let hasPeripheral = sample.secondsSinceInput < constants.idlePauseThresholdSeconds
+        let isActive = hasPeripheral || sample.hasDisplayAssertion
+
+        if isActive {
+            state.activityState = hasPeripheral ? .counting : .countingVideo
+            state.idleSeconds = 0
+            state.sittingSeconds += dt
+            state.vitality = max(0.0, state.vitality - dt * constants.drainPercentPerSecond)
+        } else {
+            // If transitioning out of peripheral-active counting, the user has already
+            // been idle for `idlePauseThresholdSeconds` since their last input.
+            // If transitioning out of video-only counting, idle starts from 0.
+            let baseIdle: TimeInterval
+            if state.activityState == .counting {
+                baseIdle = constants.idlePauseThresholdSeconds
+            } else if state.activityState == .countingVideo || state.activityState == .away {
+                baseIdle = 0
+            } else {
+                baseIdle = state.idleSeconds
+            }
+
+            let newIdle = baseIdle + dt
+            state.idleSeconds = newIdle
+
+            if newIdle >= constants.idleRecoveryThresholdSeconds {
+                state.activityState = .recovering
+                state.sittingSeconds = 0
+                let recoverSeconds = min(dt, newIdle - constants.idleRecoveryThresholdSeconds)
+                if recoverSeconds > 0 {
+                    state.vitality = min(100.0, state.vitality + recoverSeconds * constants.recoverPercentPerSecond)
+                }
+            } else {
+                state.activityState = .paused
+            }
+        }
+
+        return evaluateTransitions(oldStage: oldStage)
+    }
+
+    /// Reconcile an absence (sleep, screen lock, or app closed offline duration).
+    @discardableResult
+    public mutating func reconcileAbsence(
+        seconds: TimeInterval,
+        constants: TimeConstants = .normal
+    ) -> [EngineEvent] {
+        guard seconds > 0 else { return [] }
+
+        let oldStage = state.stage
+
+        if seconds >= constants.idleRecoveryThresholdSeconds {
+            let recoverSeconds = seconds - constants.idleRecoveryThresholdSeconds
+            state.vitality = min(100.0, state.vitality + recoverSeconds * constants.recoverPercentPerSecond)
+            state.sittingSeconds = 0
+            state.idleSeconds = 0
+        } else {
+            state.idleSeconds = 0
+        }
+
+        state.activityState = .paused
+        rearmThresholds()
+
+        if state.stage != oldStage {
+            return [.stageChanged(from: oldStage, to: state.stage)]
+        }
+        return []
+    }
+
+    /// Apply a squat (or other exercise) check-in.
+    @discardableResult
+    public mutating func checkIn(_ exercise: Exercise = .squat, count: Int) -> CheckInResult {
+        let rawGain = Double(max(0, count)) * exercise.vitalityPerRep
+        let actualGain = min(rawGain, max(0.0, 100.0 - state.vitality))
+        state.vitality = min(100.0, state.vitality + rawGain)
+        state.sittingSeconds = 0
+        state.idleSeconds = 0
+        rearmThresholds()
+        return CheckInResult(
+            exercise: exercise,
+            count: count,
+            actualVitalityGain: actualGain,
+            newVitality: state.vitality
+        )
+    }
+
+    /// Preview the actual vitality gain for a check-in without mutating state.
+    public func previewGain(_ exercise: Exercise = .squat, count: Int) -> Double {
+        let rawGain = Double(max(0, count)) * exercise.vitalityPerRep
+        return min(rawGain, max(0.0, 100.0 - state.vitality))
+    }
+
+    private mutating func evaluateTransitions(oldStage: VitalityStage) -> [EngineEvent] {
+        var events: [EngineEvent] = []
+        let rv = state.roundedVitality
+
+        // Re-arm thresholds if vitality rose above them.
+        rearmThresholds()
+
+        // Fire newly crossed thresholds from highest to lowest.
+        for threshold in EngineState.thresholds {
+            if state.armedThresholds.contains(threshold) && rv <= Double(threshold) {
+                state.armedThresholds.remove(threshold)
+                events.append(.crossedThreshold(threshold))
+                if threshold == 0 {
+                    events.append(.hitZero)
+                }
+            }
+        }
+
+        let newStage = state.stage
+        if newStage != oldStage {
+            events.append(.stageChanged(from: oldStage, to: newStage))
+        }
+
+        return events
+    }
+
+    private mutating func rearmThresholds() {
+        let rv = state.roundedVitality
+        for threshold in EngineState.thresholds where rv > Double(threshold) {
+            state.armedThresholds.insert(threshold)
+        }
+    }
+}

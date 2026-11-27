@@ -1,0 +1,259 @@
+import SwiftUI
+import AppKit
+import SquatBarCore
+
+struct PopoverView: View {
+    @ObservedObject var model: AppModel
+
+    @State private var confirmingQuit = false
+    @State private var defaultCountText = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            statusSection
+            checkInSection
+            Divider()
+            statsRow
+            Divider()
+            settingsSection
+        }
+        .padding(12)
+        .frame(width: 244)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear {
+            defaultCountText = "\(model.defaultSquatCount)"
+            confirmingQuit = false
+        }
+        .onDisappear {
+            commitDefaultCount()
+            confirmingQuit = false
+        }
+    }
+
+    private var statusSection: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Text("Health \(Int(model.vitality.rounded()))%")
+                    .font(.headline.monospacedDigit())
+                if model.testMode {
+                    Text("TEST")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.orange.opacity(0.2))
+                        .foregroundColor(.orange)
+                        .cornerRadius(3)
+                }
+                Spacer()
+                Text(statusRightLabel)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            ProgressView(value: model.vitality, total: 100.0)
+                .tint(stageColor)
+        }
+    }
+
+    private var checkInSection: some View {
+        VStack(spacing: 5) {
+            let count = model.defaultSquatCount
+            let squatWord = count == 1 ? "squat" : "squats"
+
+            Button {
+                model.checkIn(count: count)
+            } label: {
+                Label("Did \(count) \(squatWord)!", systemImage: "bolt.fill")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 3)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
+
+            if model.canUndoCheckIn, let undoneCount = model.lastUndoCount {
+                HStack(spacing: 6) {
+                    Text("+\(undoneCount) logged")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Button("Undo") {
+                        model.undoLastCheckIn()
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption2)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+    }
+
+    private var statsRow: some View {
+        HStack(spacing: 0) {
+            statCell(label: "Streak", value: "\(model.exerciseStreak)d")
+            statCell(label: "Alive", value: "\(model.survivalStreak)d")
+            statCell(label: "Squats", value: "\(model.todaySquats)(\(model.todaySessions))")
+            statCell(label: "Screen", value: formatDuration(model.todayActiveSeconds))
+        }
+    }
+
+    private func statCell(label: String, value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.caption.bold().monospacedDigit())
+                .lineLimit(1)
+            Text(label)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var settingsSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 4) {
+                Text("Default squats")
+                    .font(.caption)
+                Text("(1 sq = 5%)")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                Spacer()
+                TextField("10", text: $defaultCountText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption.monospacedDigit())
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 48)
+                    .onChange(of: defaultCountText) { newValue in
+                        let digits = newValue.filter { $0.isNumber }
+                        if digits != newValue {
+                            defaultCountText = digits
+                        }
+                        if let parsed = Int(digits) {
+                            let clamped = min(100, max(1, parsed))
+                            if parsed > 100 {
+                                defaultCountText = "100"
+                            }
+                            model.defaultSquatCount = clamped
+                        }
+                    }
+                    .onSubmit {
+                        commitDefaultCount()
+                    }
+            }
+
+            toggleRow("Sound", isOn: $model.soundEnabled)
+            toggleRow("Test (5%/s)", isOn: $model.testMode)
+            toggleRow(
+                "Launch at login",
+                isOn: Binding(
+                    get: { model.launchAtLogin },
+                    set: { model.setLaunchAtLogin($0) }
+                )
+            )
+
+            if let err = model.launchAtLoginError {
+                Text(err)
+                    .font(.caption2)
+                    .foregroundColor(.red)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Lifetime")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                HStack(spacing: 0) {
+                    statCell(label: "Best stk", value: "\(model.longestExerciseStreak)d")
+                    statCell(label: "Best live", value: "\(model.longestSurvivalStreak)d")
+                    statCell(label: "Total sq", value: "\(model.lifetimeSquats)")
+                    statCell(label: "Screen", value: formatDuration(model.lifetimeActiveSeconds))
+                }
+            }
+
+            Divider()
+
+            if confirmingQuit {
+                HStack(spacing: 8) {
+                    Text("Quit SquatBar?")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("Cancel") {
+                        confirmingQuit = false
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+
+                    Button("Quit") {
+                        NSApplication.shared.terminate(nil)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                    .controlSize(.mini)
+                }
+            } else {
+                Button {
+                    confirmingQuit = true
+                } label: {
+                    Text("Quit SquatBar")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func commitDefaultCount() {
+        if let parsed = Int(defaultCountText) {
+            let clamped = min(100, max(1, parsed))
+            model.defaultSquatCount = clamped
+            defaultCountText = "\(clamped)"
+        } else {
+            defaultCountText = "\(model.defaultSquatCount)"
+        }
+    }
+
+    private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            Text(title)
+                .font(.caption)
+            Spacer()
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.mini)
+        }
+    }
+
+    private var statusRightLabel: String {
+        switch model.activityState {
+        case .counting: return "\(model.sittingMinutes)m"
+        case .countingVideo: return "Video · \(model.sittingMinutes)m"
+        case .paused: return "Paused"
+        case .recovering: return "Recovering"
+        case .away: return "Away"
+        }
+    }
+
+    private var stageColor: Color {
+        switch model.stage {
+        case .energetic: return .green
+        case .worried: return .yellow
+        case .squatTime: return .orange
+        case .critical, .dead: return .red
+        }
+    }
+
+    private func formatDuration(_ seconds: TimeInterval) -> String {
+        let totalMinutes = Int(seconds / 60.0)
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours == 0 {
+            return "\(minutes)m"
+        }
+        return "\(hours)h\(minutes)m"
+    }
+}
