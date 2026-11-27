@@ -45,19 +45,19 @@ struct VitalityEngineTests {
         engine.tick(sample: active, dt: 10, constants: .test)
         #expect(abs(engine.state.vitality - 50.0) < 1e-6)
 
-        // Idle pause starts at 3s, recovery starts at 10s
+        // Idle pause starts at 3s (refunds 3s * 5%/s = 15% -> 65%), recovery starts at 10s
         let idle = ActivitySample(secondsSinceInput: 3)
         // 7s more idle (total 10s since input) -> just hitting 10s
         engine.tick(sample: idle, dt: 7, constants: .test)
-        #expect(abs(engine.state.vitality - 50.0) < 1e-6)
+        #expect(abs(engine.state.vitality - 65.0) < 1e-6)
         #expect(engine.state.activityState == .recovering)
 
-        // 3s more idle at 5%/s -> +15%
+        // 3s more idle at 5%/s -> +15% -> 80%
         engine.tick(sample: idle, dt: 3, constants: .test)
-        #expect(abs(engine.state.vitality - 65.0) < 1e-6)
+        #expect(abs(engine.state.vitality - 80.0) < 1e-6)
     }
 
-    @Test func pauseHoldAndInputResetsIdleCounter() {
+    @Test func pauseHoldRefundsThreePercentAndInputResetsIdleCounter() {
         var engine = VitalityEngine(state: EngineState(vitality: 60))
         let active = ActivitySample(secondsSinceInput: 0)
         let idle = ActivitySample(secondsSinceInput: 180)
@@ -66,10 +66,10 @@ struct VitalityEngineTests {
         engine.tick(sample: active, dt: 180, constants: .normal)
         #expect(abs(engine.state.vitality - 57.0) < 1e-6)
 
-        // Idle for 5 minutes (total 8 min since last input -> paused, no drain/recovery, sitting frozen)
+        // Idle for 5 minutes -> entering pause refunds +3% back to 60%, sitting stays frozen
         engine.tick(sample: idle, dt: 300, constants: .normal)
         #expect(engine.state.activityState == .paused)
-        #expect(abs(engine.state.vitality - 57.0) < 1e-6)
+        #expect(abs(engine.state.vitality - 60.0) < 1e-6)
         #expect(abs(engine.state.sittingSeconds - 180) < 1e-6)
 
         // Mouse nudge at minute 8 resets idle counter
@@ -82,16 +82,43 @@ struct VitalityEngineTests {
         #expect(engine.state.activityState == .paused)
     }
 
+    @Test func deathDuringThreeMinuteGracePeriodIsRevertedOnPause() {
+        var engine = VitalityEngine(state: EngineState(vitality: 2.0, activityState: .counting))
+        let active = ActivitySample(secondsSinceInput: 0)
+        let idle = ActivitySample(secondsSinceInput: 180)
+
+        // User walks away at 2%; 2 minutes later vitality hits 0% inside the 3-min grace window
+        let hitEvents = engine.tick(sample: active, dt: 120, constants: .normal)
+        #expect(hitEvents.contains(.hitZero))
+        #expect(engine.state.stage == .dead)
+        #expect(engine.state.gracePeriodHitZero)
+
+        // 1 minute later (total 3 min idle), app enters Paused -> refunds +3% and reverts grace death!
+        let pauseEvents = engine.tick(sample: idle, dt: 1, constants: .normal)
+        #expect(pauseEvents.contains(.revertedGraceHitZero))
+        #expect(abs(engine.state.vitality - 3.0) < 1e-6)
+        #expect(engine.state.stage == .critical)
+        #expect(engine.state.armedThresholds.contains(0))
+
+        // If user stays active past 3 min after hitting 0%, death is NOT reverted on later pause
+        var realDeath = VitalityEngine(state: EngineState(vitality: 1.0, activityState: .counting))
+        _ = realDeath.tick(sample: active, dt: 60, constants: .normal) // hits 0%
+        _ = realDeath.tick(sample: active, dt: 200, constants: .normal) // > 3 min active at 0%
+        let laterPause = realDeath.tick(sample: idle, dt: 1, constants: .normal)
+        #expect(!laterPause.contains(.revertedGraceHitZero))
+        #expect(abs(realDeath.state.vitality - 3.0) < 1e-6)
+    }
+
     @Test func recoveryAfterTenMinutesIdleAndCapAt100() {
         var engine = VitalityEngine(state: EngineState(vitality: 50, activityState: .counting, sittingSeconds: 1800))
         let idle = ActivitySample(secondsSinceInput: 180)
 
-        // 22 minutes of paused ticks after the initial 3 min grace = 25 min total idle -> +15% recovery
+        // 22 minutes of paused ticks after the initial 3 min grace = +3% pause refund + 15% recovery = 68%
         for _ in 0..<(22 * 60) {
             engine.tick(sample: idle, dt: 1, constants: .normal)
         }
         #expect(engine.state.activityState == .recovering)
-        #expect(abs(engine.state.vitality - 65.0) < 1e-4)
+        #expect(abs(engine.state.vitality - 68.0) < 1e-4)
         #expect(abs(engine.state.sittingSeconds - 0) < 1e-6)
 
         // 60 more minutes idle -> capped at 100%

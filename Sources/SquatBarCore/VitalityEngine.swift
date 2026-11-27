@@ -4,6 +4,7 @@ public enum EngineEvent: Equatable, Sendable {
     case crossedThreshold(Int)
     case stageChanged(from: VitalityStage, to: VitalityStage)
     case hitZero
+    case revertedGraceHitZero
 }
 
 public struct CheckInResult: Equatable, Sendable {
@@ -33,6 +34,8 @@ public struct EngineState: Codable, Equatable, Sendable {
     public var idleSeconds: TimeInterval
     public var sittingSeconds: TimeInterval
     public var armedThresholds: Set<Int>
+    public var gracePeriodHitZero: Bool
+    public var timeSinceGraceHitZero: TimeInterval
 
     public var roundedVitality: Double {
         (vitality * 100.0).rounded() / 100.0
@@ -60,6 +63,8 @@ public struct EngineState: Codable, Equatable, Sendable {
             let rounded = (clamped * 100.0).rounded() / 100.0
             self.armedThresholds = Set(Self.thresholds.filter { rounded > Double($0) })
         }
+        self.gracePeriodHitZero = false
+        self.timeSinceGraceHitZero = 0
     }
 }
 
@@ -89,20 +94,40 @@ public struct VitalityEngine: Equatable, Sendable {
         let hasPeripheral = sample.secondsSinceInput < constants.idlePauseThresholdSeconds
         let isActive = hasPeripheral || sample.hasDisplayAssertion
 
+        var extraEvents: [EngineEvent] = []
+
         if isActive {
             state.activityState = hasPeripheral ? .counting : .countingVideo
             state.idleSeconds = 0
             state.sittingSeconds += dt
             state.vitality = max(0.0, state.vitality - dt * constants.drainPercentPerSecond)
+
+            if state.gracePeriodHitZero {
+                state.timeSinceGraceHitZero += dt
+                if state.timeSinceGraceHitZero >= constants.idlePauseThresholdSeconds {
+                    state.gracePeriodHitZero = false
+                    state.timeSinceGraceHitZero = 0
+                }
+            }
         } else {
             // If transitioning out of peripheral-active counting, the user has already
             // been idle for `idlePauseThresholdSeconds` since their last input.
-            // If transitioning out of video-only counting, idle starts from 0.
+            // Refund the 3-minute grace-period drain (+3% in normal mode) and, if vitality
+            // hit 0% during that grace window, revert the death so survival streak stays intact.
             let baseIdle: TimeInterval
             if state.activityState == .counting {
                 baseIdle = constants.idlePauseThresholdSeconds
+                let refund = constants.idlePauseThresholdSeconds * constants.drainPercentPerSecond
+                state.vitality = min(100.0, state.vitality + refund)
+                if state.gracePeriodHitZero {
+                    state.gracePeriodHitZero = false
+                    state.timeSinceGraceHitZero = 0
+                    extraEvents.append(.revertedGraceHitZero)
+                }
             } else if state.activityState == .countingVideo || state.activityState == .away {
                 baseIdle = 0
+                state.gracePeriodHitZero = false
+                state.timeSinceGraceHitZero = 0
             } else {
                 baseIdle = state.idleSeconds
             }
@@ -122,7 +147,7 @@ public struct VitalityEngine: Equatable, Sendable {
             }
         }
 
-        return evaluateTransitions(oldStage: oldStage)
+        return extraEvents + evaluateTransitions(oldStage: oldStage)
     }
 
     /// Reconcile an absence (sleep, screen lock, or app closed offline duration).
@@ -161,6 +186,8 @@ public struct VitalityEngine: Equatable, Sendable {
         state.vitality = min(100.0, state.vitality + rawGain)
         state.sittingSeconds = 0
         state.idleSeconds = 0
+        state.gracePeriodHitZero = false
+        state.timeSinceGraceHitZero = 0
         rearmThresholds()
         return CheckInResult(
             exercise: exercise,
@@ -190,6 +217,10 @@ public struct VitalityEngine: Equatable, Sendable {
                 events.append(.crossedThreshold(threshold))
                 if threshold == 0 {
                     events.append(.hitZero)
+                    if state.activityState == .counting {
+                        state.gracePeriodHitZero = true
+                        state.timeSinceGraceHitZero = 0
+                    }
                 }
             }
         }

@@ -23,12 +23,24 @@ public struct StatsBook: Equatable, Sendable {
         days[key] = rec
     }
 
-    public mutating func recordHitZero(at now: Date) {
+    /// Marks `hitZero` for `now`'s UTC day. Returns `true` if `hitZero` was newly set (was previously false).
+    @discardableResult
+    public mutating func recordHitZero(at now: Date) -> Bool {
         let key = UTCDay.key(for: now)
         var rec = days[key] ?? DailyRecord(user: user, date: key, updatedAt: now)
+        let wasAlreadyDead = rec.hitZero
         rec.hitZero = true
         rec.updatedAt = now
         days[key] = rec
+        return !wasAlreadyDead
+    }
+
+    /// Reverts `hitZero` on `dateKey` (used when death happened during the 3-minute idle grace window).
+    public mutating func revertHitZero(on dateKey: String, at now: Date) {
+        guard var rec = days[dateKey] else { return }
+        rec.hitZero = false
+        rec.updatedAt = now
+        days[dateKey] = rec
     }
 
     @discardableResult

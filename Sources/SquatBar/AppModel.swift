@@ -89,6 +89,7 @@ final class AppModel: ObservableObject {
     private var animSubTick: Int = 0
     private var savedRealSnapshot: RealStateSnapshot?
     private var undoSnapshot: UndoSnapshot?
+    private var pendingGraceHitZeroDateKey: String?
 
     init(
         store: StateStore = FileJSONStore(),
@@ -356,7 +357,18 @@ final class AppModel: ObservableObject {
                 statsBook.recordActive(seconds: dt, at: now)
             }
             if engineEvents.contains(.hitZero) {
-                statsBook.recordHitZero(at: now)
+                let newlySet = statsBook.recordHitZero(at: now)
+                if newlySet && engine.state.gracePeriodHitZero {
+                    pendingGraceHitZeroDateKey = UTCDay.key(for: now)
+                }
+            }
+            if engineEvents.contains(.revertedGraceHitZero), let key = pendingGraceHitZeroDateKey {
+                statsBook.revertHitZero(on: key, at: now)
+                pendingGraceHitZeroDateKey = nil
+                persistNow(at: now)
+            }
+            if !engine.state.gracePeriodHitZero {
+                pendingGraceHitZeroDateKey = nil
             }
         }
 
