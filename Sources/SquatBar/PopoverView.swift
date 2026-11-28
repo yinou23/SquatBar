@@ -1,11 +1,18 @@
 import SwiftUI
 import AppKit
+import Charts
 import SquatBarCore
+
+private enum StatsRange: String, CaseIterable {
+    case week = "7D"
+    case month = "30D"
+}
 
 struct PopoverView: View {
     @ObservedObject var model: AppModel
 
     @State private var showStats = false
+    @State private var statsRange: StatsRange = .week
     @State private var confirmingQuit = false
     @State private var defaultCountText = ""
 
@@ -75,9 +82,32 @@ struct PopoverView: View {
 
             Divider()
 
-            periodSection(title: "Last 7 days", summary: model.lastWeekSummary)
-            Divider()
-            periodSection(title: "Last 30 days", summary: model.lastMonthSummary)
+            Picker("", selection: $statsRange) {
+                ForEach(StatsRange.allCases, id: \.self) { range in
+                    Text(range.rawValue).tag(range)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+
+            let series = (statsRange == .week) ? model.lastWeekSeries : model.lastMonthSeries
+            let summary = (statsRange == .week) ? model.lastWeekSummary : model.lastMonthSummary
+
+            curveChartSection(
+                title: "Squats",
+                totalLabel: "\(summary.squats)",
+                color: .green,
+                points: series.map { ($0.date, Double($0.squats)) }
+            )
+
+            curveChartSection(
+                title: "Screen",
+                totalLabel: formatDuration(summary.activeSeconds),
+                color: .blue,
+                points: series.map { ($0.date, $0.activeMinutes) }
+            )
+
             Divider()
 
             VStack(alignment: .leading, spacing: 5) {
@@ -94,28 +124,60 @@ struct PopoverView: View {
         }
     }
 
-    private func periodSection(title: String, summary: PeriodSummary) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption2)
-                .foregroundColor(.secondary)
+    private func curveChartSection(
+        title: String,
+        totalLabel: String,
+        color: Color,
+        points: [(date: Date, value: Double)]
+    ) -> some View {
+        let maxVal = max(points.map(\.value).max() ?? 0, 1)
+
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                HStack(spacing: 4) {
-                    Text("Squats")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Text("\(summary.squats)")
-                        .font(.caption.bold().monospacedDigit())
-                }
+                Text(title)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
                 Spacer()
-                HStack(spacing: 4) {
-                    Text("Screen")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Text(formatDuration(summary.activeSeconds))
-                        .font(.caption.bold().monospacedDigit())
+                Text(totalLabel)
+                    .font(.caption.bold().monospacedDigit())
+            }
+
+            Chart {
+                ForEach(Array(points.enumerated()), id: \.offset) { _, pt in
+                    AreaMark(
+                        x: .value("Day", pt.date),
+                        y: .value(title, pt.value)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [color.opacity(0.28), color.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                    LineMark(
+                        x: .value("Day", pt.date),
+                        y: .value(title, pt.value)
+                    )
+                    .interpolationMethod(.catmullRom)
+                    .foregroundStyle(color)
+                    .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round))
                 }
             }
+            .chartYScale(domain: 0...(maxVal * 1.15))
+            .chartXAxis(.hidden)
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 2)) {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2]))
+                        .foregroundStyle(Color.secondary.opacity(0.25))
+                    AxisValueLabel()
+                        .font(.system(size: 8))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(height: 54)
         }
     }
 

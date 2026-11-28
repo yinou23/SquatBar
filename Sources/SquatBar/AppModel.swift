@@ -23,6 +23,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var longestSurvivalStreak: Int = 0
     @Published private(set) var lastWeekSummary: PeriodSummary = PeriodSummary()
     @Published private(set) var lastMonthSummary: PeriodSummary = PeriodSummary()
+    @Published private(set) var lastWeekSeries: [DailyStatPoint] = []
+    @Published private(set) var lastMonthSeries: [DailyStatPoint] = []
     @Published private(set) var menuBarIcon: NSImage = MenuBarIconRenderer.render(
         stage: .energetic, animFrame: 0, showNudge: false
     )
@@ -437,6 +439,8 @@ final class AppModel: ObservableObject {
         longestSurvivalStreak = statsBook.longestSurvivalStreak
         lastWeekSummary = statsBook.summary(lastDays: 7, endingAt: now)
         lastMonthSummary = statsBook.summary(lastDays: 30, endingAt: now)
+        lastWeekSeries = statsBook.dailySeries(lastDays: 7, endingAt: now)
+        lastMonthSeries = statsBook.dailySeries(lastDays: 30, endingAt: now)
 
         menuBarIcon = MenuBarIconRenderer.render(
             stage: stage,

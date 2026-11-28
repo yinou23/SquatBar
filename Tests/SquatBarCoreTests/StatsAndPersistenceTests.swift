@@ -123,6 +123,16 @@ struct StatsAndPersistenceTests {
 
         #expect(book.lifetimeSquats == 110)
         #expect(book.lifetimeActiveSeconds == 21600)
+
+        let weekSeries = book.dailySeries(lastDays: 7, endingAt: now)
+        #expect(weekSeries.count == 7)
+        #expect(weekSeries.first?.id == "2026-11-21")
+        #expect(weekSeries.last?.id == "2026-11-27")
+        #expect(weekSeries.last?.squats == 20)
+        #expect(abs((weekSeries.last?.activeMinutes ?? 0) - 60.0) < 1e-6)
+        // Missing day zero-filled
+        #expect(weekSeries[0].squats == 0)
+        #expect(weekSeries[0].activeMinutes == 0)
     }
 
     @Test func jsonStoreRoundTripAndOfflineReconciliation() throws {

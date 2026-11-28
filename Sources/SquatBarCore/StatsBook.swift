@@ -12,6 +12,20 @@ public struct PeriodSummary: Equatable, Sendable {
     }
 }
 
+public struct DailyStatPoint: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let date: Date
+    public let squats: Int
+    public let activeMinutes: Double
+
+    public init(id: String, date: Date, squats: Int, activeMinutes: Double) {
+        self.id = id
+        self.date = date
+        self.squats = squats
+        self.activeMinutes = activeMinutes
+    }
+}
+
 public struct StatsBook: Equatable, Sendable {
     public var user: String
     public var days: [String: DailyRecord]
@@ -131,5 +145,29 @@ public struct StatsBook: Equatable, Sendable {
             }
         }
         return PeriodSummary(squats: squats, sessions: sessions, activeSeconds: activeSeconds)
+    }
+
+    /// Returns chronological daily stat points for the last `dayCount` UTC days (including `now`),
+    /// zero-filling days with no recorded activity so line charts stay continuous.
+    public func dailySeries(lastDays dayCount: Int, endingAt now: Date) -> [DailyStatPoint] {
+        guard dayCount > 0 else { return [] }
+        let startOfToday = UTCDay.calendar.startOfDay(for: now)
+        var points: [DailyStatPoint] = []
+        points.reserveCapacity(dayCount)
+
+        for offset in stride(from: dayCount - 1, through: 0, by: -1) {
+            guard let dayDate = UTCDay.calendar.date(byAdding: .day, value: -offset, to: startOfToday) else { continue }
+            let key = UTCDay.key(for: dayDate)
+            let rec = days[key]
+            points.append(
+                DailyStatPoint(
+                    id: key,
+                    date: dayDate,
+                    squats: rec?.squatCount ?? 0,
+                    activeMinutes: (rec?.activeSeconds ?? 0) / 60.0
+                )
+            )
+        }
+        return points
     }
 }
