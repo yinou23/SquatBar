@@ -5,7 +5,7 @@ A lightweight, native macOS menu bar app that monitors sedentary computer use as
 ## Features (v0)
 - **Live heartbeat pulse menu bar icon:** Pulses in place faster as health drops, flatlines at 0%, and uses a small upper-right phase dot (green → yellow → orange → red) instead of distracting full-icon color shifts.
 - **Smart activity tracking:** Detects keyboard/mouse input (`CGEventSource`) and active video/presentation display-sleep assertions (`IOKit`, excluding keep-awake tools like Amphetamine/Caffeine).
-- **Automatic pause & recovery:** Pauses after 3 minutes idle; recovers +1%/min after 10 minutes idle, sleep, screen lock, or offline time.
+- **Automatic pause & recovery:** Pauses after 3 minutes idle (+3% refund); recovers +2%/min after 5 minutes idle, sleep, screen lock, or offline time.
 - **One-click check-in & undo:** Configurable default squat count (`1–100`, `1 squat = +5%`), with inline undo until the popover closes.
 - **Daily & lifetime stats:** UTC-day exercise streak, survival streak, daily squats/sessions, screen time, and lifetime bests stored locally in `~/Library/Application Support/SquatBar/stats.json`.
 - **Non-intrusive reminders:** Soft macOS system sounds at 40%, 20%, and 0% (once at 0%, no modal popups), plus a gentle 23:00 UTC daily nudge if no squats have been logged.

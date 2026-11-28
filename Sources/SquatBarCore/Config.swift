@@ -21,12 +21,12 @@ public struct TimeConstants: Equatable, Sendable {
         self.soundRepeatIntervalSeconds = soundRepeatIntervalSeconds
     }
 
-    /// Standard production rates: -1%/min drain, 3m pause, 10m recovery start, +1%/min recovery, 15m sound repeat.
+    /// Standard production rates: -1%/min drain, 3m pause, 5m recovery start, +2%/min recovery, 15m sound repeat.
     public static let normal = TimeConstants(
         drainPercentPerSecond: 1.0 / 60.0,
-        recoverPercentPerSecond: 1.0 / 60.0,
+        recoverPercentPerSecond: 2.0 / 60.0,
         idlePauseThresholdSeconds: 180,
-        idleRecoveryThresholdSeconds: 600,
+        idleRecoveryThresholdSeconds: 300,
         soundRepeatIntervalSeconds: 900
     )
 

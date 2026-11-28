@@ -314,7 +314,7 @@ struct L10n {
         switch lang {
         case .en:
             return [
-                ("Health", "Drains 1%/min while active. Pauses after 3m idle (+3% refund); recovers 1%/min after 10m away."),
+                ("Health", "Drains 1%/min while active. Pauses after 3m idle (+3% refund); recovers 2%/min after 5m away."),
                 ("Squats", "1 squat restores +5% health (capped at 100%)."),
                 ("Streak", "Consecutive active days with at least 1 squat."),
                 ("Alive", "Consecutive active days without hitting 0% health."),
@@ -322,7 +322,7 @@ struct L10n {
             ]
         case .cn:
             return [
-                ("健康值", "屏幕使用每分钟 -1% 健康值。无操作 3 分钟暂停（返还 3%）；离开满 10 分钟后每分钟 +1%。"),
+                ("健康值", "屏幕使用每分钟 -1% 健康值。无操作 3 分钟暂停（返还 3%）；离开满 5 分钟后每分钟 +2%。"),
                 ("深蹲", "每做 1 个深蹲恢复 +5% 健康（上限 100%）。"),
                 ("打卡连胜", "连续完成至少 1 个深蹲的活跃天数。"),
                 ("存活连胜", "连续健康未归零的活跃天数。"),
@@ -330,7 +330,7 @@ struct L10n {
             ]
         case .jp:
             return [
-                ("体力", "使用中は毎分 -1%。3分操作なしで一時停止（+3%回復）、10分以上の離席で毎分 +1% 回復。"),
+                ("体力", "使用中は毎分 -1%。3分操作なしで一時停止（+3%回復）、5分以上の離席で毎分 +2% 回復。"),
                 ("スクワット", "1回につき体力 +5% 回復（上限100%）。"),
                 ("連続記録", "1回以上スクワットした連続稼働日数。"),
                 ("生存記録", "体力が0%にならなかった連続稼働日数。"),

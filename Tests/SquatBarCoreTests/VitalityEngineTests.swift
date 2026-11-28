@@ -66,19 +66,19 @@ struct VitalityEngineTests {
         engine.tick(sample: active, dt: 180, constants: .normal)
         #expect(abs(engine.state.vitality - 57.0) < 1e-6)
 
-        // Idle for 5 minutes -> entering pause refunds +3% back to 60%, sitting stays frozen
-        engine.tick(sample: idle, dt: 300, constants: .normal)
+        // Idle for 1 minute (total 4 min since last input -> paused, refunds +3% back to 60%, sitting stays frozen)
+        engine.tick(sample: idle, dt: 60, constants: .normal)
         #expect(engine.state.activityState == .paused)
         #expect(abs(engine.state.vitality - 60.0) < 1e-6)
         #expect(abs(engine.state.sittingSeconds - 180) < 1e-6)
 
-        // Mouse nudge at minute 8 resets idle counter
+        // Mouse nudge at minute 4 resets idle counter
         engine.tick(sample: active, dt: 1, constants: .normal)
         #expect(engine.state.activityState == .counting)
         #expect(abs(engine.state.idleSeconds - 0) < 1e-6)
 
-        // Idle again for 5 minutes (total 8 min after nudge) -> still paused, NOT recovering
-        engine.tick(sample: idle, dt: 300, constants: .normal)
+        // Idle again for 1 minute (total 4 min after nudge) -> still paused, NOT recovering
+        engine.tick(sample: idle, dt: 60, constants: .normal)
         #expect(engine.state.activityState == .paused)
     }
 
@@ -109,20 +109,21 @@ struct VitalityEngineTests {
         #expect(abs(realDeath.state.vitality - 3.0) < 1e-6)
     }
 
-    @Test func recoveryAfterTenMinutesIdleAndCapAt100() {
+    @Test func recoveryAfterFiveMinutesIdleAndCapAt100() {
         var engine = VitalityEngine(state: EngineState(vitality: 50, activityState: .counting, sittingSeconds: 1800))
         let idle = ActivitySample(secondsSinceInput: 180)
 
-        // 22 minutes of paused ticks after the initial 3 min grace = +3% pause refund + 15% recovery = 68%
-        for _ in 0..<(22 * 60) {
+        // 12 minutes of paused ticks after the initial 3 min grace (15 min total idle):
+        // +3% pause refund + 10 min recovery at +2%/min (+20%) = 73%
+        for _ in 0..<(12 * 60) {
             engine.tick(sample: idle, dt: 1, constants: .normal)
         }
         #expect(engine.state.activityState == .recovering)
-        #expect(abs(engine.state.vitality - 68.0) < 1e-4)
+        #expect(abs(engine.state.vitality - 73.0) < 1e-4)
         #expect(abs(engine.state.sittingSeconds - 0) < 1e-6)
 
-        // 60 more minutes idle -> capped at 100%
-        engine.tick(sample: idle, dt: 3600, constants: .normal)
+        // 30 more minutes idle -> capped at 100%
+        engine.tick(sample: idle, dt: 1800, constants: .normal)
         #expect(abs(engine.state.vitality - 100.0) < 1e-6)
     }
 
@@ -147,13 +148,13 @@ struct VitalityEngineTests {
         #expect(engine.state.activityState == .away)
         #expect(abs(engine.state.vitality - 40.0) < 1e-6)
 
-        // Absence < 10 min changes nothing and preserves sittingSeconds
-        engine.reconcileAbsence(seconds: 9 * 60, constants: .normal)
+        // Absence < 5 min changes nothing and preserves sittingSeconds
+        engine.reconcileAbsence(seconds: 4 * 60, constants: .normal)
         #expect(abs(engine.state.vitality - 40.0) < 1e-6)
         #expect(abs(engine.state.sittingSeconds - 1200) < 1e-6)
 
-        // Absence of 30 min recovers +20% and resets sittingSeconds
-        engine.reconcileAbsence(seconds: 30 * 60, constants: .normal)
+        // Absence of 15 min -> 10 min recovery at +2%/min (+20%) and resets sittingSeconds
+        engine.reconcileAbsence(seconds: 15 * 60, constants: .normal)
         #expect(abs(engine.state.vitality - 60.0) < 1e-6)
         #expect(abs(engine.state.sittingSeconds - 0) < 1e-6)
     }
@@ -180,13 +181,13 @@ struct VitalityEngineTests {
         let e2 = engine.tick(sample: active, dt: 60, constants: .normal)
         #expect(!e2.contains(.crossedThreshold(40)))
 
-        // Recover to 40% (not above) -> still not re-armed
-        engine.reconcileAbsence(seconds: 11 * 60, constants: .normal) // +1% -> 40%
+        // Recover to 40% (not above: 5.5 min absence = +1%) -> still not re-armed
+        engine.reconcileAbsence(seconds: 330, constants: .normal) // +1% -> 40%
         let e3 = engine.tick(sample: active, dt: 60, constants: .normal) // 39%
         #expect(!e3.contains(.crossedThreshold(40)))
 
-        // Recover above 40% (to 42%) -> re-armed!
-        engine.reconcileAbsence(seconds: 13 * 60, constants: .normal) // +3% -> 42%
+        // Recover above 40% (6.5 min absence = +3% -> 42%) -> re-armed!
+        engine.reconcileAbsence(seconds: 390, constants: .normal) // +3% -> 42%
         let e4 = engine.tick(sample: active, dt: 120, constants: .normal) // 40%
         #expect(e4.contains(.crossedThreshold(40)))
     }

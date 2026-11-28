@@ -167,8 +167,8 @@ struct StatsAndPersistenceTests {
         let loaded = try store.load()
         #expect(loaded == state)
 
-        // Reconcile 40 minutes offline -> 30 minutes of recovery (+30%) -> 70%
-        let relaunchAt = utcDate(2026, 11, 27, 12, 40, 0)
+        // Reconcile 20 minutes offline -> 15 minutes of recovery at +2%/min (+30%) -> 70%
+        let relaunchAt = utcDate(2026, 11, 27, 12, 20, 0)
         var engine = VitalityEngine(state: EngineState(vitality: loaded!.vitality))
         engine.reconcileAbsence(seconds: relaunchAt.timeIntervalSince(loaded!.vitalityUpdatedAt), constants: .normal)
         #expect(abs(engine.state.vitality - 70.0) < 1e-6)
