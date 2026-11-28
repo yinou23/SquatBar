@@ -6,6 +6,7 @@ import SquatBarCore
 final class AppModel: ObservableObject {
     private static let soundEnabledKey = "SquatBar.soundEnabled"
     private static let defaultSquatCountKey = "SquatBar.defaultSquatCount"
+    private static let languageKey = "SquatBar.language"
     private static let saveIntervalSeconds: TimeInterval = 30.0
 
     @Published private(set) var vitality: Double = 100.0
@@ -48,6 +49,12 @@ final class AppModel: ObservableObject {
                 return
             }
             UserDefaults.standard.set(clamped, forKey: Self.defaultSquatCountKey)
+        }
+    }
+
+    @Published var language: AppLanguage {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: Self.languageKey)
         }
     }
 
@@ -114,6 +121,9 @@ final class AppModel: ObservableObject {
 
         let savedDefaultCount = UserDefaults.standard.integer(forKey: Self.defaultSquatCountKey)
         self.defaultSquatCount = (1...100).contains(savedDefaultCount) ? savedDefaultCount : 10
+
+        let savedLangRaw = UserDefaults.standard.string(forKey: Self.languageKey) ?? AppLanguage.en.rawValue
+        self.language = AppLanguage(rawValue: savedLangRaw) ?? .en
 
         let now = Date()
         if let loaded = try? store.load() {

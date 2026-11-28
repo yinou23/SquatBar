@@ -10,9 +10,9 @@ private enum PopoverPage {
     case about
 }
 
-private enum StatsRange: String, CaseIterable {
-    case week = "7D"
-    case month = "30D"
+private enum StatsRange: CaseIterable {
+    case week
+    case month
 }
 
 struct PopoverView: View {
@@ -22,6 +22,8 @@ struct PopoverView: View {
     @State private var statsRange: StatsRange = .week
     @State private var confirmingQuit = false
     @State private var defaultCountText = ""
+
+    private var t: L10n { L10n(lang: model.language) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -62,16 +64,16 @@ struct PopoverView: View {
             Divider()
 
             VStack(spacing: 2) {
-                navRow("Stats") {
+                navRow(t.stats) {
                     confirmingQuit = false
                     page = .stats
                 }
-                navRow("Settings") {
+                navRow(t.settings) {
                     confirmingQuit = false
                     defaultCountText = "\(model.defaultSquatCount)"
                     page = .settings
                 }
-                navRow("About") {
+                navRow(t.about) {
                     confirmingQuit = false
                     page = .about
                 }
@@ -86,13 +88,12 @@ struct PopoverView: View {
 
     private var statsMenuView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            subpageHeader("Stats")
+            subpageHeader(t.stats)
             Divider()
 
             Picker("", selection: $statsRange) {
-                ForEach(StatsRange.allCases, id: \.self) { range in
-                    Text(range.rawValue).tag(range)
-                }
+                Text(t.range7D).tag(StatsRange.week)
+                Text(t.range30D).tag(StatsRange.month)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -106,14 +107,14 @@ struct PopoverView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("Lifetime")
+                Text(t.lifetime)
                     .font(.caption2)
                     .foregroundColor(.secondary)
                 VStack(spacing: 4) {
-                    lifetimeRow("Best streak", "\(model.longestExerciseStreak)d")
-                    lifetimeRow("Best alive", "\(model.longestSurvivalStreak)d")
-                    lifetimeRow("Total squats", "\(model.lifetimeSquats)")
-                    lifetimeRow("Total screen", formatDuration(model.lifetimeActiveSeconds))
+                    lifetimeRow(t.bestStreak, t.days(model.longestExerciseStreak))
+                    lifetimeRow(t.bestAlive, t.days(model.longestSurvivalStreak))
+                    lifetimeRow(t.totalSquats, "\(model.lifetimeSquats)")
+                    lifetimeRow(t.totalScreen, formatDuration(model.lifetimeActiveSeconds))
                 }
             }
         }
@@ -134,15 +135,15 @@ struct PopoverView: View {
 
     private var settingsMenuView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            subpageHeader("Settings")
+            subpageHeader(t.settings)
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 3) {
-                    Text("Default squats")
+                    Text(t.defaultSquats)
                         .font(.caption)
                         .lineLimit(1)
-                    Text("(1 sq=5%)")
+                    Text(t.squatRateNote)
                         .font(.caption2)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
@@ -170,9 +171,24 @@ struct PopoverView: View {
                         }
                 }
 
-                toggleRow("Sound", isOn: $model.soundEnabled)
+                HStack {
+                    Text(t.language)
+                        .font(.caption)
+                    Spacer()
+                    Picker("", selection: $model.language) {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Text(lang.shortLabel).tag(lang)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 118)
+                    .controlSize(.mini)
+                }
+
+                toggleRow(t.sound, isOn: $model.soundEnabled)
                 toggleRow(
-                    "Launch at login",
+                    t.launchAtLogin,
                     isOn: Binding(
                         get: { model.launchAtLogin },
                         set: { model.setLaunchAtLogin($0) }
@@ -192,7 +208,7 @@ struct PopoverView: View {
 
     private var aboutMenuView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            subpageHeader("About")
+            subpageHeader(t.about)
             Divider()
 
             VStack(alignment: .leading, spacing: 4) {
@@ -203,7 +219,7 @@ struct PopoverView: View {
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
-                Text("A lightweight menu bar companion that tracks sitting time as health and nudges you to take squat breaks.")
+                Text(t.aboutSummary)
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -212,11 +228,9 @@ struct PopoverView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
-                metricRow("Health", "Drains 1%/min while active. Pauses after 3m idle (+3% refund); recovers 1%/min after 10m away.")
-                metricRow("Squats", "1 squat restores +5% health (capped at 100%).")
-                metricRow("Streak", "Consecutive active days with at least 1 squat.")
-                metricRow("Alive", "Consecutive active days without hitting 0% health.")
-                metricRow("Screen", "Active computer & video time per UTC day. Offline days don't break streaks.")
+                ForEach(Array(t.aboutMetrics.enumerated()), id: \.offset) { _, item in
+                    metricRow(item.title, item.detail)
+                }
             }
         }
     }
@@ -243,7 +257,7 @@ struct PopoverView: View {
                 HStack(spacing: 3) {
                     Image(systemName: "chevron.left")
                         .font(.caption.bold())
-                    Text("Back")
+                    Text(t.back)
                         .font(.caption)
                 }
                 .foregroundColor(.secondary)
@@ -258,7 +272,7 @@ struct PopoverView: View {
 
             Spacer()
 
-            Text("Back")
+            Text(t.back)
                 .font(.caption)
                 .opacity(0)
         }
@@ -312,12 +326,12 @@ struct PopoverView: View {
         }
 
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 HStack(spacing: 4) {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 6, height: 6)
-                    Text("Squats")
+                    Text(t.squats)
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     Text("\(summary.squats)")
@@ -330,7 +344,7 @@ struct PopoverView: View {
                     Circle()
                         .fill(Color.blue)
                         .frame(width: 6, height: 6)
-                    Text("Screen")
+                    Text(t.screen)
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     Text(formatDuration(summary.activeSeconds))
@@ -376,10 +390,10 @@ struct PopoverView: View {
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
-                Text("Health \(Int(model.vitality.rounded()))%")
+                Text(t.health(Int(model.vitality.rounded())))
                     .font(.headline.monospacedDigit())
                 Spacer()
-                Text(statusRightLabel)
+                Text(t.statusLabel(model.activityState, sittingMinutes: model.sittingMinutes))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -392,7 +406,6 @@ struct PopoverView: View {
     private var checkInSection: some View {
         VStack(spacing: 5) {
             let count = model.defaultSquatCount
-            let squatWord = count == 1 ? "squat" : "squats"
             let canDecrement = count > 5
             let canIncrement = count < 100
 
@@ -400,9 +413,9 @@ struct PopoverView: View {
                 Button {
                     model.checkIn(count: count)
                 } label: {
-                    Label("Did \(count) \(squatWord)!", systemImage: "bolt.fill")
+                    Label(t.didSquats(count), systemImage: "bolt.fill")
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 3)
                 }
@@ -425,7 +438,6 @@ struct PopoverView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canDecrement)
-                    .help("Decrease by 5")
 
                     Button {
                         let next = min(100, count + 5)
@@ -442,16 +454,15 @@ struct PopoverView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canIncrement)
-                    .help("Increase by 5")
                 }
             }
 
             if model.canUndoCheckIn, let undoneCount = model.lastUndoCount {
                 HStack(spacing: 6) {
-                    Text("+\(undoneCount) logged")
+                    Text(t.logged(undoneCount))
                         .font(.caption2)
                         .foregroundColor(.secondary)
-                    Button("Undo") {
+                    Button(t.undo) {
                         model.undoLastCheckIn()
                     }
                     .buttonStyle(.link)
@@ -464,9 +475,9 @@ struct PopoverView: View {
 
     private var statsRow: some View {
         HStack(spacing: 0) {
-            statCell(label: "Alive", value: "\(model.survivalStreak)d")
-            statCell(label: "Squats", value: "\(model.todaySquats)(\(model.todaySessions))")
-            statCell(label: "Screen", value: formatDuration(model.todayActiveSeconds))
+            statCell(label: t.alive, value: t.days(model.survivalStreak))
+            statCell(label: t.squats, value: "\(model.todaySquats)(\(model.todaySessions))")
+            statCell(label: t.screen, value: formatDuration(model.todayActiveSeconds))
         }
     }
 
@@ -485,18 +496,20 @@ struct PopoverView: View {
     @ViewBuilder
     private var quitFooter: some View {
         if confirmingQuit {
-            HStack(spacing: 8) {
-                Text("Quit SquatBar?")
+            HStack(spacing: 6) {
+                Text(t.quitConfirm)
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer()
-                Button("Cancel") {
+                Button(t.cancel) {
                     confirmingQuit = false
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
 
-                Button("Quit") {
+                Button(t.quit) {
                     NSApplication.shared.terminate(nil)
                 }
                 .buttonStyle(.borderedProminent)
@@ -508,7 +521,7 @@ struct PopoverView: View {
                 Button {
                     confirmingQuit = true
                 } label: {
-                    Text("Quit SquatBar")
+                    Text(t.quitApp)
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .padding(.vertical, 2)
@@ -542,16 +555,6 @@ struct PopoverView: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .controlSize(.mini)
-        }
-    }
-
-    private var statusRightLabel: String {
-        switch model.activityState {
-        case .counting: return "\(model.sittingMinutes)m"
-        case .countingVideo: return "Video · \(model.sittingMinutes)m"
-        case .paused: return "Paused"
-        case .recovering: return "Recovering"
-        case .away: return "Away"
         }
     }
 
