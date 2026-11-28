@@ -53,7 +53,7 @@ struct PopoverView: View {
             let canDecrement = count > 5
             let canIncrement = count < 100
 
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Button {
                     model.checkIn(count: count)
                 } label: {
@@ -66,20 +66,21 @@ struct PopoverView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
 
-                HStack(spacing: 2) {
+                HStack(spacing: 5) {
                     Button {
                         let next = max(5, count - 5)
                         model.defaultSquatCount = next
                         defaultCountText = "\(next)"
                     } label: {
                         Image(systemName: "minus")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(canDecrement ? .primary : .secondary.opacity(0.35))
-                            .frame(width: 14, height: 16)
+                            .frame(width: 22, height: 22)
+                            .background(Color.primary.opacity(canDecrement ? 0.1 : 0.04))
+                            .cornerRadius(5)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    .buttonStyle(.plain)
                     .disabled(!canDecrement)
                     .help("Decrease by 5")
 
@@ -89,13 +90,14 @@ struct PopoverView: View {
                         defaultCountText = "\(next)"
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(canIncrement ? .primary : .secondary.opacity(0.35))
-                            .frame(width: 14, height: 16)
+                            .frame(width: 22, height: 22)
+                            .background(Color.primary.opacity(canIncrement ? 0.1 : 0.04))
+                            .cornerRadius(5)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
+                    .buttonStyle(.plain)
                     .disabled(!canIncrement)
                     .help("Increase by 5")
                 }
