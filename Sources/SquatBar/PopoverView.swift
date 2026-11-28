@@ -101,19 +101,7 @@ struct PopoverView: View {
             let series = (statsRange == .week) ? model.lastWeekSeries : model.lastMonthSeries
             let summary = (statsRange == .week) ? model.lastWeekSummary : model.lastMonthSummary
 
-            curveChartSection(
-                title: "Squats",
-                totalLabel: "\(summary.squats)",
-                color: .green,
-                points: series.map { ($0.date, Double($0.squats)) }
-            )
-
-            curveChartSection(
-                title: "Screen",
-                totalLabel: formatDuration(summary.activeSeconds),
-                color: .blue,
-                points: series.map { ($0.date, $0.activeMinutes) }
-            )
+            combinedCurveChart(series: series, summary: summary)
 
             Divider()
 
@@ -279,60 +267,96 @@ struct PopoverView: View {
         .buttonStyle(.plain)
     }
 
-    private func curveChartSection(
-        title: String,
-        totalLabel: String,
-        color: Color,
-        points: [(date: Date, value: Double)]
+    private func combinedCurveChart(
+        series: [DailyStatPoint],
+        summary: PeriodSummary
     ) -> some View {
-        let maxVal = max(points.map(\.value).max() ?? 0, 1)
+        let maxSquats = max(Double(series.map(\.squats).max() ?? 0), 1.0)
+        let maxMinutes = max(series.map(\.activeMinutes).max() ?? 0, 1.0)
 
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+        struct ChartEntry: Identifiable {
+            let id: String
+            let date: Date
+            let metric: String
+            let normalizedValue: Double
+        }
+
+        let entries: [ChartEntry] = series.flatMap { pt in
+            [
+                ChartEntry(
+                    id: "\(pt.id)-sq",
+                    date: pt.date,
+                    metric: "Squats",
+                    normalizedValue: Double(pt.squats) / maxSquats
+                ),
+                ChartEntry(
+                    id: "\(pt.id)-sc",
+                    date: pt.date,
+                    metric: "Screen",
+                    normalizedValue: pt.activeMinutes / maxMinutes
+                )
+            ]
+        }
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(Color.green)
+                        .frame(width: 6, height: 6)
+                    Text("Squats")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Text("\(summary.squats)")
+                        .font(.caption.bold().monospacedDigit())
+                }
+
                 Spacer()
-                Text(totalLabel)
-                    .font(.caption.bold().monospacedDigit())
-            }
 
-            Chart {
-                ForEach(Array(points.enumerated()), id: \.offset) { _, pt in
-                    AreaMark(
-                        x: .value("Day", pt.date),
-                        y: .value(title, pt.value)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [color.opacity(0.28), color.opacity(0.02)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-
-                    LineMark(
-                        x: .value("Day", pt.date),
-                        y: .value(title, pt.value)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(color)
-                    .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(Color.blue)
+                        .frame(width: 6, height: 6)
+                    Text("Screen")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Text(formatDuration(summary.activeSeconds))
+                        .font(.caption.bold().monospacedDigit())
                 }
             }
-            .chartYScale(domain: 0...(maxVal * 1.15))
+
+            Chart(entries) { entry in
+                AreaMark(
+                    x: .value("Day", entry.date),
+                    y: .value("Value", entry.normalizedValue),
+                    stacking: .unstacked
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(by: .value("Metric", entry.metric))
+                .opacity(0.14)
+
+                LineMark(
+                    x: .value("Day", entry.date),
+                    y: .value("Value", entry.normalizedValue)
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(by: .value("Metric", entry.metric))
+                .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round))
+            }
+            .chartForegroundStyleScale([
+                "Squats": Color.green,
+                "Screen": Color.blue
+            ])
+            .chartLegend(.hidden)
+            .chartYScale(domain: 0...1.15)
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks(position: .trailing, values: .automatic(desiredCount: 2)) {
+                AxisMarks(values: [0.0, 0.5, 1.0]) {
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2]))
-                        .foregroundStyle(Color.secondary.opacity(0.25))
-                    AxisValueLabel()
-                        .font(.system(size: 8))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary.opacity(0.22))
                 }
             }
-            .frame(height: 54)
+            .frame(height: 86)
         }
     }
 
