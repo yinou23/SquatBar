@@ -451,7 +451,6 @@ struct PopoverView: View {
 
     private var statsRow: some View {
         HStack(spacing: 0) {
-            statCell(label: "Streak", value: "\(model.exerciseStreak)d")
             statCell(label: "Alive", value: "\(model.survivalStreak)d")
             statCell(label: "Squats", value: "\(model.todaySquats)(\(model.todaySessions))")
             statCell(label: "Screen", value: formatDuration(model.todayActiveSeconds))
