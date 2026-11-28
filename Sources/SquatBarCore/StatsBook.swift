@@ -1,5 +1,17 @@
 import Foundation
 
+public struct PeriodSummary: Equatable, Sendable {
+    public let squats: Int
+    public let sessions: Int
+    public let activeSeconds: TimeInterval
+
+    public init(squats: Int = 0, sessions: Int = 0, activeSeconds: TimeInterval = 0) {
+        self.squats = squats
+        self.sessions = sessions
+        self.activeSeconds = activeSeconds
+    }
+}
+
 public struct StatsBook: Equatable, Sendable {
     public var user: String
     public var days: [String: DailyRecord]
@@ -100,5 +112,24 @@ public struct StatsBook: Equatable, Sendable {
 
     public var longestSurvivalStreak: Int {
         StreakCalculator.longestSurvivalStreak(days: days)
+    }
+
+    /// Aggregates squats, sessions, and active seconds over the last `dayCount` UTC days (including `now`).
+    public func summary(lastDays dayCount: Int, endingAt now: Date) -> PeriodSummary {
+        guard dayCount > 0 else { return PeriodSummary() }
+        var squats = 0
+        var sessions = 0
+        var activeSeconds: TimeInterval = 0
+
+        for offset in 0..<dayCount {
+            guard let dayDate = UTCDay.calendar.date(byAdding: .day, value: -offset, to: now) else { continue }
+            let key = UTCDay.key(for: dayDate)
+            if let rec = days[key] {
+                squats += rec.squatCount
+                sessions += rec.sessionCount
+                activeSeconds += rec.activeSeconds
+            }
+        }
+        return PeriodSummary(squats: squats, sessions: sessions, activeSeconds: activeSeconds)
     }
 }

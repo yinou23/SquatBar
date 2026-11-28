@@ -5,10 +5,34 @@ import SquatBarCore
 struct PopoverView: View {
     @ObservedObject var model: AppModel
 
+    @State private var showStats = false
     @State private var confirmingQuit = false
     @State private var defaultCountText = ""
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if showStats {
+                statsMenuView
+            } else {
+                mainView
+            }
+        }
+        .padding(12)
+        .frame(width: 248)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear {
+            defaultCountText = "\(model.defaultSquatCount)"
+            showStats = false
+            confirmingQuit = false
+        }
+        .onDisappear {
+            commitDefaultCount()
+            showStats = false
+            confirmingQuit = false
+        }
+    }
+
+    private var mainView: some View {
         VStack(alignment: .leading, spacing: 10) {
             statusSection
             checkInSection
@@ -17,16 +41,81 @@ struct PopoverView: View {
             Divider()
             settingsSection
         }
-        .padding(12)
-        .frame(width: 244)
-        .fixedSize(horizontal: false, vertical: true)
-        .onAppear {
-            defaultCountText = "\(model.defaultSquatCount)"
-            confirmingQuit = false
+    }
+
+    private var statsMenuView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Button {
+                    showStats = false
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left")
+                            .font(.caption.bold())
+                        Text("Back")
+                            .font(.caption)
+                    }
+                    .foregroundColor(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Text("Stats")
+                    .font(.headline)
+
+                Spacer()
+
+                // Balance spacing for centered title
+                Text("Back")
+                    .font(.caption)
+                    .opacity(0)
+            }
+
+            Divider()
+
+            periodSection(title: "Last 7 days", summary: model.lastWeekSummary)
+            Divider()
+            periodSection(title: "Last 30 days", summary: model.lastMonthSummary)
+            Divider()
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Lifetime")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                HStack(spacing: 0) {
+                    statCell(label: "Best stk", value: "\(model.longestExerciseStreak)d")
+                    statCell(label: "Best live", value: "\(model.longestSurvivalStreak)d")
+                    statCell(label: "Total sq", value: "\(model.lifetimeSquats)")
+                    statCell(label: "Screen", value: formatDuration(model.lifetimeActiveSeconds))
+                }
+            }
         }
-        .onDisappear {
-            commitDefaultCount()
-            confirmingQuit = false
+    }
+
+    private func periodSection(title: String, summary: PeriodSummary) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            HStack {
+                HStack(spacing: 4) {
+                    Text("Squats")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("\(summary.squats)")
+                        .font(.caption.bold().monospacedDigit())
+                }
+                Spacer()
+                HStack(spacing: 4) {
+                    Text("Screen")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(formatDuration(summary.activeSeconds))
+                        .font(.caption.bold().monospacedDigit())
+                }
+            }
         }
     }
 
@@ -53,7 +142,7 @@ struct PopoverView: View {
             let canDecrement = count > 5
             let canIncrement = count < 100
 
-            HStack(spacing: 6) {
+            HStack(spacing: 10) {
                 Button {
                     model.checkIn(count: count)
                 } label: {
@@ -189,17 +278,22 @@ struct PopoverView: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Lifetime")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                HStack(spacing: 0) {
-                    statCell(label: "Best stk", value: "\(model.longestExerciseStreak)d")
-                    statCell(label: "Best live", value: "\(model.longestSurvivalStreak)d")
-                    statCell(label: "Total sq", value: "\(model.lifetimeSquats)")
-                    statCell(label: "Screen", value: formatDuration(model.lifetimeActiveSeconds))
+            Button {
+                confirmingQuit = false
+                showStats = true
+            } label: {
+                HStack {
+                    Text("Stats")
+                        .font(.caption)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
                 }
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
             Divider()
 

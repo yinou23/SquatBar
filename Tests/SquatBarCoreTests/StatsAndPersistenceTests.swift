@@ -104,6 +104,27 @@ struct StatsAndPersistenceTests {
         #expect(StreakCalculator.longestExerciseStreak(days: days) == 3)
     }
 
+    @Test func periodSummaryLastWeekAndLastMonth() {
+        let now = utcDate(2026, 11, 27, 15, 0, 0)
+        var book = StatsBook()
+        // Inside 7-day window (Nov 21..Nov 27)
+        book.days["2026-11-27"] = DailyRecord(date: "2026-11-27", squatCount: 20, sessionCount: 2, activeSeconds: 3600)
+        book.days["2026-11-22"] = DailyRecord(date: "2026-11-22", squatCount: 10, sessionCount: 1, activeSeconds: 1800)
+        // Outside 7-day window, inside 30-day window (Oct 29..Nov 27)
+        book.days["2026-11-05"] = DailyRecord(date: "2026-11-05", squatCount: 30, sessionCount: 3, activeSeconds: 7200)
+        // Outside 30-day window
+        book.days["2026-10-01"] = DailyRecord(date: "2026-10-01", squatCount: 50, sessionCount: 5, activeSeconds: 9000)
+
+        let week = book.summary(lastDays: 7, endingAt: now)
+        #expect(week == PeriodSummary(squats: 30, sessions: 3, activeSeconds: 5400))
+
+        let month = book.summary(lastDays: 30, endingAt: now)
+        #expect(month == PeriodSummary(squats: 60, sessions: 6, activeSeconds: 12600))
+
+        #expect(book.lifetimeSquats == 110)
+        #expect(book.lifetimeActiveSeconds == 21600)
+    }
+
     @Test func jsonStoreRoundTripAndOfflineReconciliation() throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("SquatBarTests-\(UUID().uuidString)", isDirectory: true)
