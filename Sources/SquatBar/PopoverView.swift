@@ -331,7 +331,7 @@ struct PopoverView: View {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 6, height: 6)
-                    Text(t.squats)
+                    Text(t.chartSquats)
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     Text("\(summary.squats)")
@@ -344,7 +344,7 @@ struct PopoverView: View {
                     Circle()
                         .fill(Color.blue)
                         .frame(width: 6, height: 6)
-                    Text(t.screen)
+                    Text(t.chartScreen)
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     Text(formatDuration(summary.activeSeconds))
@@ -489,6 +489,8 @@ struct PopoverView: View {
             Text(label)
                 .font(.caption2)
                 .foregroundColor(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
     }

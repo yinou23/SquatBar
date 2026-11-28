@@ -23,7 +23,7 @@ struct L10n {
     func health(_ pct: Int) -> String {
         switch lang {
         case .en: return "Health \(pct)%"
-        case .cn: return "体力 \(pct)%"
+        case .cn: return "健康值 \(pct)%"
         case .jp: return "体力 \(pct)%"
         }
     }
@@ -69,7 +69,7 @@ struct L10n {
             let word = count == 1 ? "squat" : "squats"
             return "Did \(count) \(word)!"
         case .cn:
-            return "做了 \(count) 个深蹲！"
+            return "完成\(count)个深蹲!"
         case .jp:
             return "\(count)回スクワット！"
         }
@@ -102,7 +102,7 @@ struct L10n {
     var alive: String {
         switch lang {
         case .en: return "Alive"
-        case .cn: return "存活"
+        case .cn: return "连续坚持"
         case .jp: return "生存"
         }
     }
@@ -110,12 +110,28 @@ struct L10n {
     var squats: String {
         switch lang {
         case .en: return "Squats"
-        case .cn: return "深蹲"
+        case .cn: return "今日深蹲"
         case .jp: return "回数"
         }
     }
 
     var screen: String {
+        switch lang {
+        case .en: return "Screen"
+        case .cn: return "今日屏幕用时"
+        case .jp: return "画面"
+        }
+    }
+
+    var chartSquats: String {
+        switch lang {
+        case .en: return "Squats"
+        case .cn: return "深蹲"
+        case .jp: return "スクワット"
+        }
+    }
+
+    var chartScreen: String {
         switch lang {
         case .en: return "Screen"
         case .cn: return "屏幕"
@@ -126,7 +142,7 @@ struct L10n {
     var stats: String {
         switch lang {
         case .en: return "Stats"
-        case .cn: return "统计"
+        case .cn: return "统计数据"
         case .jp: return "統計"
         }
     }
@@ -142,7 +158,7 @@ struct L10n {
     var about: String {
         switch lang {
         case .en: return "About"
-        case .cn: return "关于"
+        case .cn: return "关于SquatBar"
         case .jp: return "概要"
         }
     }
