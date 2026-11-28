@@ -3,6 +3,13 @@ import AppKit
 import Charts
 import SquatBarCore
 
+private enum PopoverPage {
+    case main
+    case stats
+    case settings
+    case about
+}
+
 private enum StatsRange: String, CaseIterable {
     case week = "7D"
     case month = "30D"
@@ -11,17 +18,22 @@ private enum StatsRange: String, CaseIterable {
 struct PopoverView: View {
     @ObservedObject var model: AppModel
 
-    @State private var showStats = false
+    @State private var page: PopoverPage = .main
     @State private var statsRange: StatsRange = .week
     @State private var confirmingQuit = false
     @State private var defaultCountText = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if showStats {
-                statsMenuView
-            } else {
+            switch page {
+            case .main:
                 mainView
+            case .stats:
+                statsMenuView
+            case .settings:
+                settingsMenuView
+            case .about:
+                aboutMenuView
             }
         }
         .padding(12)
@@ -29,15 +41,17 @@ struct PopoverView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             defaultCountText = "\(model.defaultSquatCount)"
-            showStats = false
+            page = .main
             confirmingQuit = false
         }
         .onDisappear {
             commitDefaultCount()
-            showStats = false
+            page = .main
             confirmingQuit = false
         }
     }
+
+    // MARK: - Main Page
 
     private var mainView: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -46,40 +60,33 @@ struct PopoverView: View {
             Divider()
             statsRow
             Divider()
-            settingsSection
+
+            VStack(spacing: 2) {
+                navRow("Stats") {
+                    confirmingQuit = false
+                    page = .stats
+                }
+                navRow("Settings") {
+                    confirmingQuit = false
+                    defaultCountText = "\(model.defaultSquatCount)"
+                    page = .settings
+                }
+                navRow("About") {
+                    confirmingQuit = false
+                    page = .about
+                }
+            }
+
+            Divider()
+            quitFooter
         }
     }
 
+    // MARK: - Stats Page
+
     private var statsMenuView: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Button {
-                    showStats = false
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "chevron.left")
-                            .font(.caption.bold())
-                        Text("Back")
-                            .font(.caption)
-                    }
-                    .foregroundColor(.secondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                Text("Stats")
-                    .font(.headline)
-
-                Spacer()
-
-                // Balance spacing for centered title
-                Text("Back")
-                    .font(.caption)
-                    .opacity(0)
-            }
-
+            subpageHeader("Stats")
             Divider()
 
             Picker("", selection: $statsRange) {
@@ -122,6 +129,154 @@ struct PopoverView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Settings Page
+
+    private var settingsMenuView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            subpageHeader("Settings")
+            Divider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 4) {
+                    Text("Default squats")
+                        .font(.caption)
+                    Text("(1 sq = 5%)")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    TextField("10", text: $defaultCountText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption.monospacedDigit())
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 48)
+                        .onChange(of: defaultCountText) { newValue in
+                            let digits = newValue.filter { $0.isNumber }
+                            if digits != newValue {
+                                defaultCountText = digits
+                            }
+                            if let parsed = Int(digits) {
+                                let clamped = min(100, max(1, parsed))
+                                if parsed > 100 {
+                                    defaultCountText = "100"
+                                }
+                                model.defaultSquatCount = clamped
+                            }
+                        }
+                        .onSubmit {
+                            commitDefaultCount()
+                        }
+                }
+
+                toggleRow("Sound", isOn: $model.soundEnabled)
+                toggleRow(
+                    "Launch at login",
+                    isOn: Binding(
+                        get: { model.launchAtLogin },
+                        set: { model.setLaunchAtLogin($0) }
+                    )
+                )
+
+                if let err = model.launchAtLoginError {
+                    Text(err)
+                        .font(.caption2)
+                        .foregroundColor(.red)
+                }
+            }
+        }
+    }
+
+    // MARK: - About Page
+
+    private var aboutMenuView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            subpageHeader("About")
+            Divider()
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("SquatBar")
+                        .font(.subheadline.bold())
+                    Text("v\(appVersion)")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+                Text("A lightweight menu bar companion that tracks sitting time as health and nudges you to take squat breaks.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                metricRow("Health", "Drains 1%/min while active. Pauses after 3m idle (+3% refund); recovers 1%/min after 10m away.")
+                metricRow("Squats", "1 squat restores +5% health (capped at 100%).")
+                metricRow("Streak", "Consecutive active days with at least 1 squat.")
+                metricRow("Alive", "Consecutive active days without hitting 0% health.")
+                metricRow("Screen", "Active computer & video time per UTC day. Offline days don't break streaks.")
+            }
+        }
+    }
+
+    private func metricRow(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.caption.bold())
+            Text(detail)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: - Shared Components
+
+    private func subpageHeader(_ title: String) -> some View {
+        HStack {
+            Button {
+                commitDefaultCount()
+                page = .main
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left")
+                        .font(.caption.bold())
+                    Text("Back")
+                        .font(.caption)
+                }
+                .foregroundColor(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Text(title)
+                .font(.headline)
+
+            Spacer()
+
+            Text("Back")
+                .font(.caption)
+                .opacity(0)
+        }
+    }
+
+    private func navRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.caption)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func curveChartSection(
@@ -291,110 +446,43 @@ struct PopoverView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var settingsSection: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 4) {
-                Text("Default squats")
+    @ViewBuilder
+    private var quitFooter: some View {
+        if confirmingQuit {
+            HStack(spacing: 8) {
+                Text("Quit SquatBar?")
                     .font(.caption)
-                Text("(1 sq = 5%)")
-                    .font(.caption2)
                     .foregroundColor(.secondary)
                 Spacer()
-                TextField("10", text: $defaultCountText)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.caption.monospacedDigit())
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 48)
-                    .onChange(of: defaultCountText) { newValue in
-                        let digits = newValue.filter { $0.isNumber }
-                        if digits != newValue {
-                            defaultCountText = digits
-                        }
-                        if let parsed = Int(digits) {
-                            let clamped = min(100, max(1, parsed))
-                            if parsed > 100 {
-                                defaultCountText = "100"
-                            }
-                            model.defaultSquatCount = clamped
-                        }
-                    }
-                    .onSubmit {
-                        commitDefaultCount()
-                    }
+                Button("Cancel") {
+                    confirmingQuit = false
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+
+                Button("Quit") {
+                    NSApplication.shared.terminate(nil)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .controlSize(.mini)
             }
-
-            toggleRow("Sound", isOn: $model.soundEnabled)
-            toggleRow(
-                "Launch at login",
-                isOn: Binding(
-                    get: { model.launchAtLogin },
-                    set: { model.setLaunchAtLogin($0) }
-                )
-            )
-
-            if let err = model.launchAtLoginError {
-                Text(err)
+        } else {
+            HStack {
+                Button {
+                    confirmingQuit = true
+                } label: {
+                    Text("Quit SquatBar")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Text("v\(appVersion)")
                     .font(.caption2)
-                    .foregroundColor(.red)
-            }
-
-            Divider()
-
-            Button {
-                confirmingQuit = false
-                showStats = true
-            } label: {
-                HStack {
-                    Text("Stats")
-                        .font(.caption)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.vertical, 2)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Divider()
-
-            if confirmingQuit {
-                HStack(spacing: 8) {
-                    Text("Quit SquatBar?")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Button("Cancel") {
-                        confirmingQuit = false
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-
-                    Button("Quit") {
-                        NSApplication.shared.terminate(nil)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-                    .controlSize(.mini)
-                }
-            } else {
-                HStack {
-                    Button {
-                        confirmingQuit = true
-                    } label: {
-                        Text("Quit SquatBar")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .padding(.vertical, 2)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    Text("v\(appVersion)")
-                        .font(.caption2)
-                        .foregroundColor(.secondary.opacity(0.7))
-                }
+                    .foregroundColor(.secondary.opacity(0.7))
             }
         }
     }
