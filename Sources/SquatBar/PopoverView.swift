@@ -50,16 +50,56 @@ struct PopoverView: View {
         VStack(spacing: 5) {
             let count = model.defaultSquatCount
             let squatWord = count == 1 ? "squat" : "squats"
+            let canDecrement = count > 5
+            let canIncrement = count < 100
 
-            Button {
-                model.checkIn(count: count)
-            } label: {
-                Label("Did \(count) \(squatWord)!", systemImage: "bolt.fill")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 3)
+            HStack(spacing: 5) {
+                HStack(spacing: 3) {
+                    Button {
+                        let next = max(5, count - 5)
+                        model.defaultSquatCount = next
+                        defaultCountText = "\(next)"
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.caption.bold())
+                            .foregroundColor(canDecrement ? .primary : .secondary.opacity(0.35))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!canDecrement)
+                    .help("Decrease by 5")
+
+                    Button {
+                        let next = min(100, count + 5)
+                        model.defaultSquatCount = next
+                        defaultCountText = "\(next)"
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.caption.bold())
+                            .foregroundColor(canIncrement ? .primary : .secondary.opacity(0.35))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!canIncrement)
+                    .help("Increase by 5")
+                }
+
+                Button {
+                    model.checkIn(count: count)
+                } label: {
+                    Label("Did \(count) \(squatWord)!", systemImage: "bolt.fill")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 3)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
 
             if model.canUndoCheckIn, let undoneCount = model.lastUndoCount {
                 HStack(spacing: 6) {
