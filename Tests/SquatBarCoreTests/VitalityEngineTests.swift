@@ -212,6 +212,6 @@ struct VitalityEngineTests {
         let res20 = engine.checkIn(.squat, count: 20)
         #expect(abs(res20.actualVitalityGain - 100.0) < 1e-6)
         #expect(abs(res20.newVitality - 100.0) < 1e-6)
-        #expect(engine.state.armedThresholds == Set([40, 20, 0]))
+        #expect(engine.state.armedThresholds == Set([40, 20, 10, 5, 0]))
     }
 }

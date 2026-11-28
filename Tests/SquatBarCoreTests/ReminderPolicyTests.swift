@@ -18,7 +18,7 @@ struct ReminderPolicyTests {
         return comps.date!
     }
 
-    @Test func thresholdSoundsAndMute() {
+    @Test func thresholdSoundsBannersAndMute() {
         var policy = ReminderPolicy(soundEnabled: true)
         let now = utcDate(2026, 11, 27, 15, 0, 0)
 
@@ -29,7 +29,7 @@ struct ReminderPolicyTests {
             now: now,
             dt: 1
         )
-        #expect(e40 == [.playSound("Tink")])
+        #expect(e40 == [.playSound("Tink", times: 1)])
 
         let e20 = policy.evaluate(
             engineState: EngineState(vitality: 20, activityState: .counting),
@@ -38,7 +38,25 @@ struct ReminderPolicyTests {
             now: now,
             dt: 1
         )
-        #expect(e20 == [.playSound("Tink")])
+        #expect(e20 == [.playSound("Tink", times: 2)])
+
+        let e10 = policy.evaluate(
+            engineState: EngineState(vitality: 10, activityState: .counting),
+            engineEvents: [.crossedThreshold(10)],
+            todaySquatCount: 0,
+            now: now,
+            dt: 1
+        )
+        #expect(e10 == [.showBanner(.lowHealth(10))])
+
+        let e5 = policy.evaluate(
+            engineState: EngineState(vitality: 5, activityState: .counting),
+            engineEvents: [.crossedThreshold(5)],
+            todaySquatCount: 0,
+            now: now,
+            dt: 1
+        )
+        #expect(e5 == [.showBanner(.lowHealth(5))])
 
         let e0 = policy.evaluate(
             engineState: EngineState(vitality: 0, activityState: .counting),
@@ -47,18 +65,27 @@ struct ReminderPolicyTests {
             now: now,
             dt: 1
         )
-        #expect(e0 == [.playSound("Pop")])
+        #expect(e0 == [.playSound("Pop", times: 1)])
 
-        // Muted -> no sound
+        // Muted -> no sound, but banners still show
         policy.soundEnabled = false
-        let muted = policy.evaluate(
+        let muted40 = policy.evaluate(
             engineState: EngineState(vitality: 40, activityState: .counting),
             engineEvents: [.crossedThreshold(40)],
             todaySquatCount: 0,
             now: now,
             dt: 1
         )
-        #expect(muted == [])
+        #expect(muted40 == [])
+
+        let muted10 = policy.evaluate(
+            engineState: EngineState(vitality: 10, activityState: .counting),
+            engineEvents: [.crossedThreshold(10)],
+            todaySquatCount: 0,
+            now: now,
+            dt: 1
+        )
+        #expect(muted10 == [.showBanner(.lowHealth(10))])
     }
 
     @Test func repeatSoundPausesWhenNotCountingAndResetsOnCheckIn() {
@@ -77,7 +104,7 @@ struct ReminderPolicyTests {
 
         // 5 more min counting -> hits 15 min -> Pop!
         let r3 = policy.evaluate(engineState: countingLow, engineEvents: [], todaySquatCount: 0, now: now, dt: 300)
-        #expect(r3 == [.playSound("Pop")])
+        #expect(r3 == [.playSound("Pop", times: 1)])
 
         // Advance 10 min, then check-in resets timer
         _ = policy.evaluate(engineState: countingLow, engineEvents: [], todaySquatCount: 0, now: now, dt: 600)
@@ -88,12 +115,12 @@ struct ReminderPolicyTests {
         // At 0%, sound plays once on crossing and does NOT repeat
         let deadState = EngineState(vitality: 0, activityState: .counting)
         let rDeadCross = policy.evaluate(engineState: deadState, engineEvents: [.crossedThreshold(0), .hitZero], todaySquatCount: 0, now: now, dt: 1)
-        #expect(rDeadCross == [.playSound("Pop")])
+        #expect(rDeadCross == [.playSound("Pop", times: 1)])
         let rDeadLater = policy.evaluate(engineState: deadState, engineEvents: [], todaySquatCount: 0, now: now, dt: 1800)
         #expect(rDeadLater == [])
     }
 
-    @Test func dailyReminderFiresOnFirstCountingTickInWindow() {
+    @Test func dailyReminderFiresBannerOnFirstCountingTickInWindow() {
         var policy = ReminderPolicy(soundEnabled: true)
         let paused = EngineState(vitality: 80, activityState: .paused)
         let counting = EngineState(vitality: 80, activityState: .counting)
@@ -104,10 +131,10 @@ struct ReminderPolicyTests {
         #expect(e0 == [])
         #expect(!policy.isDailyNudgeActive)
 
-        // 23:00:30 UTC -> user becomes active (Counting) inside [23:00, 23:01) -> fires!
+        // 23:00:30 UTC -> user becomes active (Counting) inside [23:00, 23:01) -> fires nudge + banner!
         let t1 = utcDate(2026, 11, 27, 23, 0, 30)
         let e1 = policy.evaluate(engineState: counting, engineEvents: [], todaySquatCount: 0, now: t1, dt: 1)
-        #expect(e1 == [.dailyNudge])
+        #expect(e1 == [.dailyNudge, .showBanner(.dailyReminder)])
         #expect(policy.isDailyNudgeActive)
         #expect(policy.lastDailyReminderDate == "2026-11-27")
 

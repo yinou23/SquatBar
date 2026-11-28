@@ -1,7 +1,13 @@
 import Foundation
 
+public enum BannerKind: Equatable, Sendable {
+    case lowHealth(Int)
+    case dailyReminder
+}
+
 public enum ReminderEvent: Equatable, Sendable {
-    case playSound(String)
+    case playSound(String, times: Int)
+    case showBanner(BannerKind)
     case dailyNudge
 }
 
@@ -45,15 +51,38 @@ public struct ReminderPolicy: Equatable, Sendable {
             dailyNudgeDate = nil
         }
 
-        // 1. Threshold crossing sounds (40% -> Tink, 20% -> Tink, 0% -> Pop).
+        // 1. Threshold crossings:
+        //    40% -> Tink x1
+        //    20% -> Tink x2
+        //    10% -> Banner warning
+        //     5% -> Banner warning
+        //     0% -> Pop x1
         var firedThresholdSound = false
         for event in engineEvents {
             if case .crossedThreshold(let threshold) = event {
-                firedThresholdSound = true
-                secondsSinceLastSound = 0
-                if soundEnabled {
-                    let soundName = (threshold == 0) ? "Pop" : "Tink"
-                    output.append(.playSound(soundName))
+                switch threshold {
+                case 40:
+                    firedThresholdSound = true
+                    secondsSinceLastSound = 0
+                    if soundEnabled {
+                        output.append(.playSound("Tink", times: 1))
+                    }
+                case 20:
+                    firedThresholdSound = true
+                    secondsSinceLastSound = 0
+                    if soundEnabled {
+                        output.append(.playSound("Tink", times: 2))
+                    }
+                case 10, 5:
+                    output.append(.showBanner(.lowHealth(threshold)))
+                case 0:
+                    firedThresholdSound = true
+                    secondsSinceLastSound = 0
+                    if soundEnabled {
+                        output.append(.playSound("Pop", times: 1))
+                    }
+                default:
+                    break
                 }
             }
         }
@@ -67,13 +96,13 @@ public struct ReminderPolicy: Equatable, Sendable {
             if secondsSinceLastSound >= constants.soundRepeatIntervalSeconds {
                 secondsSinceLastSound -= constants.soundRepeatIntervalSeconds
                 if soundEnabled {
-                    output.append(.playSound("Pop"))
+                    output.append(.playSound("Pop", times: 1))
                 }
             }
         }
 
         // 3. Daily 23:00 UTC reminder: check on every tick in [23:00, 23:01) UTC,
-        // fire on the first tick where the user is Counting and has 0 squats today.
+        // fire a banner + icon nudge on the first tick where the user is Counting and has 0 squats today.
         if UTCDay.isInDailyReminderWindow(now),
            lastDailyReminderDate != todayKey,
            todaySquatCount == 0,
@@ -82,6 +111,7 @@ public struct ReminderPolicy: Equatable, Sendable {
             isDailyNudgeActive = true
             dailyNudgeDate = todayKey
             output.append(.dailyNudge)
+            output.append(.showBanner(.dailyReminder))
         }
 
         return output

@@ -27,7 +27,7 @@ public struct CheckInResult: Equatable, Sendable {
 }
 
 public struct EngineState: Codable, Equatable, Sendable {
-    public static let thresholds: [Int] = [40, 20, 0]
+    public static let thresholds: [Int] = [40, 20, 10, 5, 0]
 
     public var vitality: Double
     public var activityState: ActivityState

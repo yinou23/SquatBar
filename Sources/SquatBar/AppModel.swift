@@ -88,6 +88,7 @@ final class AppModel: ObservableObject {
     private let store: StateStore
     private let sensor: ActivitySensing
     private let soundPlayer: SoundPlayer
+    private let bannerPresenter = BannerPresenter()
     private var systemMonitor: SystemEventMonitor?
     private var logicTimer: Timer?
     private var animTimer: Timer?
@@ -398,8 +399,24 @@ final class AppModel: ObservableObject {
 
         for event in reminderEvents {
             switch event {
-            case .playSound(let name):
-                soundPlayer.play(named: name)
+            case .playSound(let name, let times):
+                soundPlayer.play(named: name, times: times)
+            case .showBanner(let kind):
+                let t = L10n(lang: language)
+                switch kind {
+                case .lowHealth(let pct):
+                    bannerPresenter.show(
+                        title: t.lowHealthBannerTitle(pct),
+                        message: t.lowHealthBannerBody,
+                        accent: .red
+                    )
+                case .dailyReminder:
+                    bannerPresenter.show(
+                        title: t.dailyBannerTitle,
+                        message: t.dailyBannerBody,
+                        accent: .orange
+                    )
+                }
             case .dailyNudge:
                 if !testMode {
                     persistNow(at: now)

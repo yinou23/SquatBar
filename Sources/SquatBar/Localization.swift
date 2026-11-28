@@ -299,6 +299,38 @@ struct L10n {
         }
     }
 
+    func lowHealthBannerTitle(_ pct: Int) -> String {
+        switch lang {
+        case .en: return "Health at \(pct)%"
+        case .cn: return "健康值仅剩 \(pct)%"
+        case .jp: return "残り体力 \(pct)%"
+        }
+    }
+
+    var lowHealthBannerBody: String {
+        switch lang {
+        case .en: return "Stand up and do some squats before hitting 0%!"
+        case .cn: return "快起身做几个深蹲，别让健康值归零！"
+        case .jp: return "0%になる前に立ち上がってスクワットしましょう！"
+        }
+    }
+
+    var dailyBannerTitle: String {
+        switch lang {
+        case .en: return "No squats logged today"
+        case .cn: return "今天还没有深蹲打卡"
+        case .jp: return "今日はまだスクワット未記録です"
+        }
+    }
+
+    var dailyBannerBody: String {
+        switch lang {
+        case .en: return "Take a quick break before the day ends!"
+        case .cn: return "趁今天结束前起来活动一下吧！"
+        case .jp: return "1日が終わる前に少し体を動かしましょう！"
+        }
+    }
+
     var aboutSummary: String {
         switch lang {
         case .en:
