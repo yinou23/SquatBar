@@ -54,40 +54,6 @@ struct PopoverView: View {
             let canIncrement = count < 100
 
             HStack(spacing: 5) {
-                HStack(spacing: 3) {
-                    Button {
-                        let next = max(5, count - 5)
-                        model.defaultSquatCount = next
-                        defaultCountText = "\(next)"
-                    } label: {
-                        Image(systemName: "minus")
-                            .font(.caption.bold())
-                            .foregroundColor(canDecrement ? .primary : .secondary.opacity(0.35))
-                            .frame(width: 22, height: 22)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(!canDecrement)
-                    .help("Decrease by 5")
-
-                    Button {
-                        let next = min(100, count + 5)
-                        model.defaultSquatCount = next
-                        defaultCountText = "\(next)"
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.caption.bold())
-                            .foregroundColor(canIncrement ? .primary : .secondary.opacity(0.35))
-                            .frame(width: 22, height: 22)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(!canIncrement)
-                    .help("Increase by 5")
-                }
-
                 Button {
                     model.checkIn(count: count)
                 } label: {
@@ -99,6 +65,40 @@ struct PopoverView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
+
+                HStack(spacing: 2) {
+                    Button {
+                        let next = max(5, count - 5)
+                        model.defaultSquatCount = next
+                        defaultCountText = "\(next)"
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(canDecrement ? .primary : .secondary.opacity(0.35))
+                            .frame(width: 14, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(!canDecrement)
+                    .help("Decrease by 5")
+
+                    Button {
+                        let next = min(100, count + 5)
+                        model.defaultSquatCount = next
+                        defaultCountText = "\(next)"
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(canIncrement ? .primary : .secondary.opacity(0.35))
+                            .frame(width: 14, height: 16)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .disabled(!canIncrement)
+                    .help("Increase by 5")
+                }
             }
 
             if model.canUndoCheckIn, let undoneCount = model.lastUndoCount {
