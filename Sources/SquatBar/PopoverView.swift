@@ -36,8 +36,8 @@ struct PopoverView: View {
                 aboutMenuView
             }
         }
-        .padding(12)
-        .frame(width: 248)
+        .padding(11)
+        .frame(width: 220)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             defaultCountText = "\(model.defaultSquatCount)"
@@ -109,13 +109,24 @@ struct PopoverView: View {
                 Text("Lifetime")
                     .font(.caption2)
                     .foregroundColor(.secondary)
-                HStack(spacing: 0) {
-                    statCell(label: "Best stk", value: "\(model.longestExerciseStreak)d")
-                    statCell(label: "Best live", value: "\(model.longestSurvivalStreak)d")
-                    statCell(label: "Total sq", value: "\(model.lifetimeSquats)")
-                    statCell(label: "Screen", value: formatDuration(model.lifetimeActiveSeconds))
+                VStack(spacing: 4) {
+                    lifetimeRow("Best streak", "\(model.longestExerciseStreak)d")
+                    lifetimeRow("Best alive", "\(model.longestSurvivalStreak)d")
+                    lifetimeRow("Total squats", "\(model.lifetimeSquats)")
+                    lifetimeRow("Total screen", formatDuration(model.lifetimeActiveSeconds))
                 }
             }
+        }
+    }
+
+    private func lifetimeRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Spacer()
+            Text(value)
+                .font(.caption.bold().monospacedDigit())
         }
     }
 
@@ -127,18 +138,20 @@ struct PopoverView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Text("Default squats")
                         .font(.caption)
-                    Text("(1 sq = 5%)")
+                        .lineLimit(1)
+                    Text("(1 sq=5%)")
                         .font(.caption2)
                         .foregroundColor(.secondary)
-                    Spacer()
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
                     TextField("10", text: $defaultCountText)
                         .textFieldStyle(.roundedBorder)
                         .font(.caption.monospacedDigit())
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 48)
+                        .frame(width: 44)
                         .onChange(of: defaultCountText) { newValue in
                             let digits = newValue.filter { $0.isNumber }
                             if digits != newValue {
