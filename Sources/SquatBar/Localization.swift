@@ -179,11 +179,52 @@ struct L10n {
         }
     }
 
+    var range14D: String {
+        switch lang {
+        case .en: return "14D"
+        case .cn: return "14天"
+        case .jp: return "14日"
+        }
+    }
+
     var range30D: String {
         switch lang {
         case .en: return "30D"
         case .cn: return "30天"
         case .jp: return "30日"
+        }
+    }
+
+    func rangeLabel(_ days: Int) -> String {
+        switch days {
+        case 7: return range7D
+        case 14: return range14D
+        case 30: return range30D
+        default: return self.days(days)
+        }
+    }
+
+    var last7Days: String {
+        switch lang {
+        case .en: return "Last 7 days"
+        case .cn: return "近 7 天"
+        case .jp: return "過去7日間"
+        }
+    }
+
+    var last30Days: String {
+        switch lang {
+        case .en: return "Last 30 days"
+        case .cn: return "近 30 天"
+        case .jp: return "過去30日間"
+        }
+    }
+
+    var chartDays: String {
+        switch lang {
+        case .en: return "Chart"
+        case .cn: return "图表周期"
+        case .jp: return "グラフ"
         }
     }
 

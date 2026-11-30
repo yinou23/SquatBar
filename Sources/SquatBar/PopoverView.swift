@@ -10,16 +10,10 @@ private enum PopoverPage {
     case about
 }
 
-private enum StatsRange: CaseIterable {
-    case week
-    case month
-}
-
 struct PopoverView: View {
     @ObservedObject var model: AppModel
 
     @State private var page: PopoverPage = .main
-    @State private var statsRange: StatsRange = .week
     @State private var confirmingQuit = false
     @State private var defaultCountText = ""
 
@@ -62,6 +56,8 @@ struct PopoverView: View {
             Divider()
             statsRow
             Divider()
+            combinedCurveChart(series: model.chartSeries, summary: model.chartSummary)
+            Divider()
 
             VStack(spacing: 2) {
                 navRow(t.stats) {
@@ -91,19 +87,9 @@ struct PopoverView: View {
             subpageHeader(t.stats)
             Divider()
 
-            Picker("", selection: $statsRange) {
-                Text(t.range7D).tag(StatsRange.week)
-                Text(t.range30D).tag(StatsRange.month)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-
-            let series = (statsRange == .week) ? model.lastWeekSeries : model.lastMonthSeries
-            let summary = (statsRange == .week) ? model.lastWeekSummary : model.lastMonthSummary
-
-            combinedCurveChart(series: series, summary: summary)
-
+            periodStatsSection(title: t.last7Days, summary: model.lastWeekSummary)
+            Divider()
+            periodStatsSection(title: t.last30Days, summary: model.lastMonthSummary)
             Divider()
 
             VStack(alignment: .leading, spacing: 5) {
@@ -116,6 +102,18 @@ struct PopoverView: View {
                     lifetimeRow(t.totalSquats, "\(model.lifetimeSquats)")
                     lifetimeRow(t.totalScreen, formatDuration(model.lifetimeActiveSeconds))
                 }
+            }
+        }
+    }
+
+    private func periodStatsSection(title: String, summary: PeriodSummary) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            VStack(spacing: 3) {
+                lifetimeRow(t.chartSquats, "\(summary.squats)")
+                lifetimeRow(t.chartScreen, formatDuration(summary.activeSeconds))
             }
         }
     }
@@ -169,6 +167,21 @@ struct PopoverView: View {
                         .onSubmit {
                             commitDefaultCount()
                         }
+                }
+
+                HStack {
+                    Text(t.chartDays)
+                        .font(.caption)
+                    Spacer()
+                    Picker("", selection: $model.chartDays) {
+                        Text(t.range7D).tag(7)
+                        Text(t.range14D).tag(14)
+                        Text(t.range30D).tag(30)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 118)
+                    .controlSize(.mini)
                 }
 
                 HStack {
@@ -325,31 +338,29 @@ struct PopoverView: View {
             ]
         }
 
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                HStack(spacing: 3) {
                     Circle()
                         .fill(Color.green)
-                        .frame(width: 6, height: 6)
-                    Text(t.chartSquats)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                        .frame(width: 5, height: 5)
                     Text("\(summary.squats)")
-                        .font(.caption.bold().monospacedDigit())
+                        .font(.caption2.bold().monospacedDigit())
+                }
+
+                HStack(spacing: 3) {
+                    Circle()
+                        .fill(Color.blue)
+                        .frame(width: 5, height: 5)
+                    Text(formatDuration(summary.activeSeconds))
+                        .font(.caption2.bold().monospacedDigit())
                 }
 
                 Spacer()
 
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(Color.blue)
-                        .frame(width: 6, height: 6)
-                    Text(t.chartScreen)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                    Text(formatDuration(summary.activeSeconds))
-                        .font(.caption.bold().monospacedDigit())
-                }
+                Text(t.rangeLabel(model.chartDays))
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
             }
 
             Chart(entries) { entry in
@@ -368,7 +379,7 @@ struct PopoverView: View {
                 )
                 .interpolationMethod(.catmullRom)
                 .foregroundStyle(by: .value("Metric", entry.metric))
-                .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                .lineStyle(StrokeStyle(lineWidth: 1.6, lineCap: .round))
             }
             .chartForegroundStyleScale([
                 "Squats": Color.green,
@@ -383,7 +394,7 @@ struct PopoverView: View {
                         .foregroundStyle(Color.secondary.opacity(0.22))
                 }
             }
-            .frame(height: 86)
+            .frame(height: 64)
         }
     }
 

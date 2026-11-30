@@ -7,6 +7,7 @@ final class AppModel: ObservableObject {
     private static let soundEnabledKey = "SquatBar.soundEnabled"
     private static let defaultSquatCountKey = "SquatBar.defaultSquatCount"
     private static let languageKey = "SquatBar.language"
+    private static let chartDaysKey = "SquatBar.chartDays"
     private static let saveIntervalSeconds: TimeInterval = 30.0
 
     @Published private(set) var vitality: Double = 100.0
@@ -24,8 +25,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var longestSurvivalStreak: Int = 0
     @Published private(set) var lastWeekSummary: PeriodSummary = PeriodSummary()
     @Published private(set) var lastMonthSummary: PeriodSummary = PeriodSummary()
-    @Published private(set) var lastWeekSeries: [DailyStatPoint] = []
-    @Published private(set) var lastMonthSeries: [DailyStatPoint] = []
+    @Published private(set) var chartSeries: [DailyStatPoint] = []
+    @Published private(set) var chartSummary: PeriodSummary = PeriodSummary()
     @Published private(set) var menuBarIcon: NSImage = MenuBarIconRenderer.render(
         stage: .energetic, animFrame: 0, showNudge: false
     )
@@ -55,6 +56,15 @@ final class AppModel: ObservableObject {
     @Published var language: AppLanguage {
         didSet {
             UserDefaults.standard.set(language.rawValue, forKey: Self.languageKey)
+        }
+    }
+
+    @Published var chartDays: Int {
+        didSet {
+            UserDefaults.standard.set(chartDays, forKey: Self.chartDaysKey)
+            let now = Date()
+            chartSeries = statsBook.dailySeries(lastDays: chartDays, endingAt: now)
+            chartSummary = statsBook.summary(lastDays: chartDays, endingAt: now)
         }
     }
 
@@ -125,6 +135,9 @@ final class AppModel: ObservableObject {
 
         let savedLangRaw = UserDefaults.standard.string(forKey: Self.languageKey) ?? AppLanguage.en.rawValue
         self.language = AppLanguage(rawValue: savedLangRaw) ?? .en
+
+        let savedChartDays = UserDefaults.standard.integer(forKey: Self.chartDaysKey)
+        self.chartDays = [7, 14, 30].contains(savedChartDays) ? savedChartDays : 7
 
         let now = Date()
         if let loaded = try? store.load() {
@@ -466,8 +479,8 @@ final class AppModel: ObservableObject {
         longestSurvivalStreak = statsBook.longestSurvivalStreak
         lastWeekSummary = statsBook.summary(lastDays: 7, endingAt: now)
         lastMonthSummary = statsBook.summary(lastDays: 30, endingAt: now)
-        lastWeekSeries = statsBook.dailySeries(lastDays: 7, endingAt: now)
-        lastMonthSeries = statsBook.dailySeries(lastDays: 30, endingAt: now)
+        chartSeries = statsBook.dailySeries(lastDays: chartDays, endingAt: now)
+        chartSummary = statsBook.summary(lastDays: chartDays, endingAt: now)
 
         menuBarIcon = MenuBarIconRenderer.render(
             stage: stage,
