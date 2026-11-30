@@ -324,6 +324,7 @@ final class AppModel: ObservableObject {
             animFrame = (animFrame + 1) % 4
             menuBarIcon = MenuBarIconRenderer.render(
                 stage: stage,
+                activityState: activityState,
                 animFrame: animFrame,
                 showNudge: reminderPolicy.isDailyNudgeActive
             )
@@ -484,6 +485,7 @@ final class AppModel: ObservableObject {
 
         menuBarIcon = MenuBarIconRenderer.render(
             stage: stage,
+            activityState: activityState,
             animFrame: animFrame,
             showNudge: reminderPolicy.isDailyNudgeActive
         )
