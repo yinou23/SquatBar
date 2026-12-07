@@ -20,11 +20,12 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 struct L10n {
     let lang: AppLanguage
 
-    func health(_ pct: Int) -> String {
+    func health(_ vitality: Double) -> String {
+        let formatted = VitalityFormatter.percentageString(for: vitality)
         switch lang {
-        case .en: return "Health \(pct)%"
-        case .cn: return "健康值 \(pct)%"
-        case .jp: return "体力 \(pct)%"
+        case .en: return "Health \(formatted)"
+        case .cn: return "健康值 \(formatted)"
+        case .jp: return "体力 \(formatted)"
         }
     }
 
@@ -387,24 +388,24 @@ struct L10n {
         switch lang {
         case .en:
             return [
-                ("Health", "Drains 1%/min while active. Pauses after 3m idle (+3% refund); recovers 2%/min after 5m away."),
-                ("Squats", "1 squat restores +5% health (capped at 100%)."),
+                ("Health", "Drains 1%/min while active. Pauses after 3m idle (+3% refund); recovers 2%/min after 5m away (up to 100%)."),
+                ("Squats", "1 squat = +5% health (diminishing returns above 100%)."),
                 ("Streak", "Consecutive active days with at least 1 squat."),
                 ("Alive", "Consecutive active days without hitting 0% health."),
                 ("Screen", "Active computer & video time per UTC day. Offline days don't break streaks.")
             ]
         case .cn:
             return [
-                ("健康值", "屏幕使用每分钟 -1% 健康值。无操作 3 分钟暂停（返还 3%）；离开满 5 分钟后每分钟 +2%。"),
-                ("深蹲", "每做 1 个深蹲恢复 +5% 健康（上限 100%）。"),
+                ("健康值", "屏幕使用每分钟 -1% 健康值。无操作 3 分钟暂停（返还 3%）；离开满 5 分钟后每分钟 +2%（最高恢复至 100%）。"),
+                ("深蹲", "每做 1 个深蹲 +5% 健康（超过 100% 后分段递减）。"),
                 ("打卡连胜", "连续完成至少 1 个深蹲的活跃天数。"),
                 ("存活连胜", "连续健康未归零的活跃天数。"),
                 ("屏幕时间", "按 UTC 日统计的活跃与视频观看时长，未用电脑的日子不中断连胜。")
             ]
         case .jp:
             return [
-                ("体力", "使用中は毎分 -1%。3分操作なしで一時停止（+3%回復）、5分以上の離席で毎分 +2% 回復。"),
-                ("スクワット", "1回につき体力 +5% 回復（上限100%）。"),
+                ("体力", "使用中は毎分 -1%。3分操作なしで一時停止（+3%回復）、5分以上の離席で毎分 +2% 回復（上限100%）。"),
+                ("スクワット", "1回につき体力 +5%（100%超は段階的に逓減）。"),
                 ("連続記録", "1回以上スクワットした連続稼働日数。"),
                 ("生存記録", "体力が0%にならなかった連続稼働日数。"),
                 ("画面時間", "UTC日ごとの使用・動画視聴時間。未使用日は記録を途切れさせません。")

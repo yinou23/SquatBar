@@ -52,7 +52,7 @@ public struct EngineState: Codable, Equatable, Sendable {
         sittingSeconds: TimeInterval = 0,
         armedThresholds: Set<Int>? = nil
     ) {
-        let clamped = min(100.0, max(0.0, vitality))
+        let clamped = max(0.0, vitality)
         self.vitality = clamped
         self.activityState = activityState
         self.idleSeconds = max(0, idleSeconds)
@@ -65,6 +65,22 @@ public struct EngineState: Codable, Equatable, Sendable {
         }
         self.gracePeriodHitZero = false
         self.timeSinceGraceHitZero = 0
+    }
+}
+
+public enum VitalityFormatter {
+    /// Formats vitality for display:
+    /// - `<= 100%` or rounded overheal bonus `< 1`: normal integer percentage (e.g. `85%`, `100%`)
+    /// - rounded overheal bonus `>= 1`: `100% (+X%)` (e.g. `100% (+11%)`)
+    public static func percentageString(for vitality: Double) -> String {
+        if vitality > 100.0 {
+            let bonus = Int((vitality - 100.0).rounded())
+            if bonus >= 1 {
+                return "100% (+\(bonus)%)"
+            }
+            return "100%"
+        }
+        return "\(Int(max(0.0, vitality).rounded()))%"
     }
 }
 
@@ -118,7 +134,11 @@ public struct VitalityEngine: Equatable, Sendable {
             if state.activityState == .counting {
                 baseIdle = constants.idlePauseThresholdSeconds
                 let refund = constants.idlePauseThresholdSeconds * constants.drainPercentPerSecond
-                state.vitality = min(100.0, state.vitality + refund)
+                if state.vitality < 100.0 {
+                    state.vitality = min(100.0, state.vitality + refund)
+                } else {
+                    state.vitality += refund
+                }
                 if state.gracePeriodHitZero {
                     state.gracePeriodHitZero = false
                     state.timeSinceGraceHitZero = 0
@@ -139,7 +159,7 @@ public struct VitalityEngine: Equatable, Sendable {
                 state.activityState = .recovering
                 state.sittingSeconds = 0
                 let recoverSeconds = min(dt, newIdle - constants.idleRecoveryThresholdSeconds)
-                if recoverSeconds > 0 {
+                if recoverSeconds > 0 && state.vitality < 100.0 {
                     state.vitality = min(100.0, state.vitality + recoverSeconds * constants.recoverPercentPerSecond)
                 }
             } else {
@@ -162,7 +182,9 @@ public struct VitalityEngine: Equatable, Sendable {
 
         if seconds >= constants.idleRecoveryThresholdSeconds {
             let recoverSeconds = seconds - constants.idleRecoveryThresholdSeconds
-            state.vitality = min(100.0, state.vitality + recoverSeconds * constants.recoverPercentPerSecond)
+            if state.vitality < 100.0 {
+                state.vitality = min(100.0, state.vitality + recoverSeconds * constants.recoverPercentPerSecond)
+            }
             state.sittingSeconds = 0
             state.idleSeconds = 0
         } else {
@@ -178,12 +200,49 @@ public struct VitalityEngine: Equatable, Sendable {
         return []
     }
 
-    /// Apply a squat (or other exercise) check-in.
+    /// Applies segmented diminishing returns above 100%:
+    /// - 0%–100%: 1:1
+    /// - Band k >= 1 (`100 + 10*(k-1)` to `100 + 10*k`): multiplier `1 / 4^k`.
+    public static func applyDiminishingGain(from current: Double, rawGain: Double) -> Double {
+        guard rawGain > 0 else { return max(0.0, current) }
+        var vitality = max(0.0, current)
+        var remaining = rawGain
+
+        if vitality < 100.0 {
+            let needed = 100.0 - vitality
+            let used = min(remaining, needed)
+            vitality += used
+            remaining -= used
+        }
+
+        while remaining > 1e-12 {
+            let bandIndex = Int(floor((vitality - 100.0) / 10.0)) + 1
+            let bandTop = 100.0 + Double(bandIndex) * 10.0
+            let multiplier = pow(0.25, Double(bandIndex))
+            let spaceInBand = bandTop - vitality
+            if spaceInBand <= 1e-12 {
+                vitality = bandTop
+                continue
+            }
+            let rawNeededToFill = spaceInBand / multiplier
+            if remaining >= rawNeededToFill {
+                vitality = bandTop
+                remaining -= rawNeededToFill
+            } else {
+                vitality += remaining * multiplier
+                remaining = 0
+            }
+        }
+        return vitality
+    }
+
+    /// Apply a squat (or other exercise) check-in with segmented diminishing returns above 100%.
     @discardableResult
     public mutating func checkIn(_ exercise: Exercise = .squat, count: Int) -> CheckInResult {
         let rawGain = Double(max(0, count)) * exercise.vitalityPerRep
-        let actualGain = min(rawGain, max(0.0, 100.0 - state.vitality))
-        state.vitality = min(100.0, state.vitality + rawGain)
+        let newVitality = Self.applyDiminishingGain(from: state.vitality, rawGain: rawGain)
+        let actualGain = newVitality - state.vitality
+        state.vitality = newVitality
         state.sittingSeconds = 0
         state.idleSeconds = 0
         state.gracePeriodHitZero = false
@@ -200,7 +259,7 @@ public struct VitalityEngine: Equatable, Sendable {
     /// Preview the actual vitality gain for a check-in without mutating state.
     public func previewGain(_ exercise: Exercise = .squat, count: Int) -> Double {
         let rawGain = Double(max(0, count)) * exercise.vitalityPerRep
-        return min(rawGain, max(0.0, 100.0 - state.vitality))
+        return Self.applyDiminishingGain(from: state.vitality, rawGain: rawGain) - state.vitality
     }
 
     private mutating func evaluateTransitions(oldStage: VitalityStage) -> [EngineEvent] {

@@ -192,17 +192,28 @@ struct VitalityEngineTests {
         #expect(e4.contains(.crossedThreshold(40)))
     }
 
-    @Test func squatCheckInCappingAndPreview() {
-        var engine = VitalityEngine(state: EngineState(vitality: 90, sittingSeconds: 600))
-        #expect(abs(engine.previewGain(.squat, count: 10) - 10.0) < 1e-6)
-        #expect(abs(engine.previewGain(.squat, count: 20) - 10.0) < 1e-6)
-
-        let res = engine.checkIn(.squat, count: 10)
-        #expect(abs(res.actualVitalityGain - 10.0) < 1e-6)
-        #expect(abs(res.newVitality - 100.0) < 1e-6)
+    @Test func squatCheckInOverhealDiminishingReturnsAndPreview() {
+        // 80% + 20 squats (100 raw): 20 -> 100% (1:1), 40 -> 110% (1/4), 40 -> 112.5% (1/16)
+        var engine = VitalityEngine(state: EngineState(vitality: 80, sittingSeconds: 600))
+        #expect(abs(engine.previewGain(.squat, count: 20) - 32.5) < 1e-6)
+        let crossBand = engine.checkIn(.squat, count: 20)
+        #expect(abs(crossBand.actualVitalityGain - 32.5) < 1e-6)
+        #expect(abs(crossBand.newVitality - 112.5) < 1e-6)
         #expect(abs(engine.state.sittingSeconds - 0) < 1e-6)
 
-        // From 20%, 10 squats -> 70%, 20 squats -> 100%
+        // 100% + 10 squats (50 raw): 40 -> 110% (1/4), 10 -> +0.625% (1/16) = 110.625%
+        engine = VitalityEngine(state: EngineState(vitality: 100))
+        let res10From100 = engine.checkIn(.squat, count: 10)
+        #expect(abs(res10From100.newVitality - 110.625) < 1e-9)
+        #expect(abs(res10From100.actualVitalityGain - 10.625) < 1e-9)
+
+        // 100% + 40 squats (200 raw): 40 -> 110% (1/4), 160 -> 120% (1/16) = 120%
+        engine = VitalityEngine(state: EngineState(vitality: 100))
+        let res40From100 = engine.checkIn(.squat, count: 40)
+        #expect(abs(res40From100.newVitality - 120.0) < 1e-9)
+        #expect(abs(res40From100.actualVitalityGain - 20.0) < 1e-9)
+
+        // Below 100% stays 1:1
         engine = VitalityEngine(state: EngineState(vitality: 20))
         let res10 = engine.checkIn(.squat, count: 10)
         #expect(abs(res10.actualVitalityGain - 50.0) < 1e-6)
@@ -213,5 +224,49 @@ struct VitalityEngineTests {
         #expect(abs(res20.actualVitalityGain - 100.0) < 1e-6)
         #expect(abs(res20.newVitality - 100.0) < 1e-6)
         #expect(engine.state.armedThresholds == Set([40, 20, 10, 5, 0]))
+    }
+
+    @Test func overhealActiveDrainIdleRecoveryBoundaryAndUndo() {
+        // Active drain still runs at -1%/min while vitality > 100%
+        var engine = VitalityEngine(state: EngineState(vitality: 112.5, activityState: .counting))
+        let active = ActivitySample(secondsSinceInput: 0)
+        engine.tick(sample: active, dt: 120, constants: .normal) // -2%
+        #expect(abs(engine.state.vitality - 110.5) < 1e-6)
+
+        // Idle recovery while >= 100% must leave vitality unchanged (no clamping down to 100%)
+        var recoveringOverheal = VitalityEngine(state: EngineState(vitality: 112.5, activityState: .paused, idleSeconds: 300))
+        let idle = ActivitySample(secondsSinceInput: 300)
+        recoveringOverheal.tick(sample: idle, dt: 600, constants: .normal)
+        #expect(recoveringOverheal.state.activityState == .recovering)
+        #expect(abs(recoveringOverheal.state.vitality - 112.5) < 1e-6)
+
+        // Sleep / absence reconciliation while >= 100% also preserves vitality without clamping down
+        recoveringOverheal.reconcileAbsence(seconds: 3600, constants: .normal)
+        #expect(abs(recoveringOverheal.state.vitality - 112.5) < 1e-6)
+
+        // Undo from overheal restores exact pre-checkin Double vitality snapshot
+        let preCheckInVitality = 97.345678
+        var undoEngine = VitalityEngine(state: EngineState(vitality: preCheckInVitality))
+        let snapshot = undoEngine.state
+        var book = StatsBook()
+        let now = Date()
+        let res = undoEngine.checkIn(.squat, count: 10)
+        book.recordCheckIn(exercise: .squat, count: 10, vitalityGain: res.actualVitalityGain, at: now)
+        #expect(undoEngine.state.vitality > 100.0)
+
+        // Revert snapshot and stats
+        undoEngine.state = snapshot
+        book.undoLastCheckIn(on: UTCDay.key(for: now), at: now)
+        #expect(undoEngine.state.vitality == preCheckInVitality)
+        #expect(book.record(for: now).squatCount == 0)
+    }
+
+    @Test func vitalityOverhealFormatting() {
+        #expect(VitalityFormatter.percentageString(for: 85.0) == "85%")
+        #expect(VitalityFormatter.percentageString(for: 100.0) == "100%")
+        #expect(VitalityFormatter.percentageString(for: 100.4) == "100%")
+        #expect(VitalityFormatter.percentageString(for: 100.5) == "100% (+1%)")
+        #expect(VitalityFormatter.percentageString(for: 110.625) == "100% (+11%)")
+        #expect(VitalityFormatter.percentageString(for: 120.0) == "100% (+20%)")
     }
 }

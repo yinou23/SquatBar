@@ -401,15 +401,18 @@ struct PopoverView: View {
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
-                Text(t.health(Int(model.vitality.rounded())))
+                Text(t.health(model.vitality))
                     .font(.headline.monospacedDigit())
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
                 Text(t.statusLabel(model.activityState, sittingMinutes: model.sittingMinutes))
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
             }
 
-            ProgressView(value: model.vitality, total: 100.0)
+            ProgressView(value: min(100.0, max(0.0, model.vitality)), total: 100.0)
                 .tint(stageColor)
         }
     }
@@ -581,7 +584,7 @@ struct PopoverView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {

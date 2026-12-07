@@ -2,13 +2,14 @@
 
 A lightweight, native macOS menu bar app that monitors sedentary computer use as a live heartbeat pulse icon, nudges you to stand up and do squats, and tracks daily and lifetime stats.
 
-## Features (v0)
-- **Live heartbeat pulse menu bar icon:** Pulses in place faster as health drops, flatlines at 0%, and uses a small upper-right phase dot (green → yellow → orange → red) instead of distracting full-icon color shifts.
+## Features (v1.0)
+- **Live heartbeat pulse menu bar icon:** Pulses in place faster as health drops, flatlines at 0%, and uses a color-coded upper-right status indicator (dot when active, `||` when paused, `+` when recovering).
 - **Smart activity tracking:** Detects keyboard/mouse input (`CGEventSource`) and active video/presentation display-sleep assertions (`IOKit`, excluding keep-awake tools like Amphetamine/Caffeine).
-- **Automatic pause & recovery:** Pauses after 3 minutes idle (+3% refund); recovers +2%/min after 5 minutes idle, sleep, screen lock, or offline time.
-- **One-click check-in & undo:** Configurable default squat count (`1–100`, `1 squat = +5%`), with inline undo until the popover closes.
-- **Daily & lifetime stats:** UTC-day exercise streak, survival streak, daily squats/sessions, screen time, and lifetime bests stored locally in `~/Library/Application Support/SquatBar/stats.json`.
-- **Non-intrusive reminders:** Soft macOS system sounds at 40%, 20%, and 0% (once at 0%, no modal popups), plus a gentle 23:00 UTC daily nudge if no squats have been logged.
+- **Automatic pause & recovery:** Pauses after 3 minutes idle (+3% refund and grace-period death revert); recovers +2%/min after 5 minutes idle, sleep, screen lock, or offline time (only when `< 100%`, capping at 100% without clamping down overheal).
+- **One-click check-in, overheal & undo:** Configurable default squat count (`1–100`, `1 squat = +5%`) with quick `-`/`+` adjust buttons, segmented diminishing-returns overheal above 100% (`1 / 4^k` per 10% band, displayed as `100% (+X%)`), and exact-state inline undo until the popover closes.
+- **Daily & lifetime stats:** Front-page dual-curve Swift Chart (7D/14D/30D), UTC-day exercise/survival streaks, daily squats/sessions, screen time, and lifetime bests stored locally in `~/Library/Application Support/SquatBar/stats.json`.
+- **Non-intrusive reminders:** Soft macOS sounds at 40% (`Tink` ×1), 20% (`Tink` ×2), 0% (`Pop` ×1), floating non-focus-stealing banners at 10%, 5%, and 23:00 UTC if no squats have been logged.
+- **Multi-language UI:** Instant switching between English, 中文, and 日本語.
 
 ## Requirements
 - macOS 13.0 (Ventura) or later
