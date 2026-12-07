@@ -28,7 +28,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var chartSeries: [DailyStatPoint] = []
     @Published private(set) var chartSummary: PeriodSummary = PeriodSummary()
     @Published private(set) var menuBarIcon: NSImage = MenuBarIconRenderer.render(
-        stage: .energetic, animFrame: 0, showNudge: false
+        stage: .energetic, activityState: .counting, amplitude: 0, dotAlpha: 1.0, showNudge: false
     )
     @Published private(set) var canUndoCheckIn: Bool = false
     @Published private(set) var lastUndoCount: Int?
@@ -107,8 +107,10 @@ final class AppModel: ObservableObject {
     private var isAway: Bool = false
     private var awayStartedAt: Date?
     private var secondsSinceLastSave: TimeInterval = 0
-    private var animFrame: Int = 0
-    private var animSubTick: Int = 0
+    private var beatCycleOrigin: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var lastRenderedAmplitude: CGFloat = -1
+    private var lastRenderedDotAlpha: CGFloat = -1
+    private var restFrameCounter: Int = 0
     private var savedRealSnapshot: RealStateSnapshot?
     private var undoSnapshot: UndoSnapshot?
     private var pendingGraceHitZeroDateKey: String?
@@ -296,8 +298,9 @@ final class AppModel: ObservableObject {
         RunLoop.main.add(logic, forMode: .common)
         logicTimer = logic
 
-        // Lightweight animation timer for centered heartbeat pulse
-        let anim = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+        // Lightweight animation timer (~15 fps during the ~0.48s Lub-Dub beat window;
+        // skips redundant redraws during flat rest and pauses completely when idle/dead).
+        let anim = Timer(timeInterval: 1.0 / 15.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.handleAnimationTick() }
         }
         RunLoop.main.add(anim, forMode: .common)
@@ -305,30 +308,40 @@ final class AppModel: ObservableObject {
     }
 
     private func handleAnimationTick() {
-        // Freeze movement while paused, recovering, or away to stay calm and save CPU
-        guard activityState.isCounting else { return }
-
-        animSubTick += 1
-        // Healthy pulses calmly and slowly; lower vitality pulses faster
-        let stepDivisor: Int
-        switch stage {
-        case .energetic: stepDivisor = 4   // 0.60s per frame (calm, slow)
-        case .worried:   stepDivisor = 3   // 0.45s per frame
-        case .squatTime: stepDivisor = 2   // 0.30s per frame
-        case .critical:  stepDivisor = 1   // 0.15s per frame (fast, urgent)
-        case .dead:      stepDivisor = 5   // 0.75s per frame (soft red dot pulse)
+        // Static icon when paused, recovering, away, or dead (0%): zero redraws
+        guard activityState.isCounting, let cycle = MenuBarIconRenderer.cycleDuration(for: stage) else {
+            return
         }
 
-        if animSubTick >= stepDivisor {
-            animSubTick = 0
-            animFrame = (animFrame + 1) % 4
-            menuBarIcon = MenuBarIconRenderer.render(
-                stage: stage,
-                activityState: activityState,
-                animFrame: animFrame,
-                showNudge: reminderPolicy.isDailyNudgeActive
-            )
+        let nowUptime = ProcessInfo.processInfo.systemUptime
+        let elapsed = (nowUptime - beatCycleOrigin).truncatingRemainder(dividingBy: cycle)
+        let amp = MenuBarIconRenderer.beatAmplitude(elapsedInCycle: elapsed)
+        let inBeatWindow = elapsed < MenuBarIconRenderer.beatDuration
+
+        if !inBeatWindow {
+            // During flat rest: render once when settling to 0, then throttle breathing dot to ~5 fps
+            restFrameCounter += 1
+            if lastRenderedAmplitude == 0.0 && restFrameCounter % 3 != 0 {
+                return
+            }
+        } else {
+            restFrameCounter = 0
         }
+
+        let alpha = MenuBarIconRenderer.breathingAlpha(at: nowUptime)
+        guard abs(amp - lastRenderedAmplitude) >= 0.01 || abs(alpha - lastRenderedDotAlpha) >= 0.03 else {
+            return
+        }
+
+        lastRenderedAmplitude = amp
+        lastRenderedDotAlpha = alpha
+        menuBarIcon = MenuBarIconRenderer.render(
+            stage: stage,
+            activityState: activityState,
+            amplitude: amp,
+            dotAlpha: alpha,
+            showNudge: reminderPolicy.isDailyNudgeActive
+        )
     }
 
     private func handleAway() {
@@ -483,10 +496,25 @@ final class AppModel: ObservableObject {
         chartSeries = statsBook.dailySeries(lastDays: chartDays, endingAt: now)
         chartSummary = statsBook.summary(lastDays: chartDays, endingAt: now)
 
+        let amp: CGFloat
+        let alpha: CGFloat
+        if activityState.isCounting, let cycle = MenuBarIconRenderer.cycleDuration(for: stage) {
+            let nowUptime = ProcessInfo.processInfo.systemUptime
+            let elapsed = (nowUptime - beatCycleOrigin).truncatingRemainder(dividingBy: cycle)
+            amp = MenuBarIconRenderer.beatAmplitude(elapsedInCycle: elapsed)
+            alpha = MenuBarIconRenderer.breathingAlpha(at: nowUptime)
+        } else {
+            amp = 0.0
+            alpha = 1.0
+        }
+        lastRenderedAmplitude = amp
+        lastRenderedDotAlpha = alpha
+
         menuBarIcon = MenuBarIconRenderer.render(
             stage: stage,
             activityState: activityState,
-            animFrame: animFrame,
+            amplitude: amp,
+            dotAlpha: alpha,
             showNudge: reminderPolicy.isDailyNudgeActive
         )
     }
