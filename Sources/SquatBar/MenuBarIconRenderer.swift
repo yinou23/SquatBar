@@ -75,11 +75,11 @@ enum MenuBarIconRenderer {
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
 
-        // Full-width baseline (1.0 -> 22.0) underneath the top-right dot, with peak shifted left (cx = 8.1)
+        // Full-width baseline (1.0 -> 22.0) with 3 decaying left-to-right ECG peaks:
+        // 1st large peak (-8.5pt) + dip (+4.5pt) -> 2nd medium peak (-4.0pt) -> 3rd tiny T-wave (-2.0pt)
         let baseline: CGFloat = 12.0
         let startX: CGFloat = 1.0
         let endX: CGFloat = 22.0
-        let cx: CGFloat = 8.1
 
         if isDead || amplitude <= 0.005 {
             path.move(to: NSPoint(x: startX, y: baseline))
@@ -88,16 +88,24 @@ enum MenuBarIconRenderer {
             return
         }
 
-        let maxUp: CGFloat = 8.5
-        let maxDown: CGFloat = 4.5
-        let peakUp = maxUp * amplitude
-        let peakDown = maxDown * amplitude
+        let peak1Up = 8.5 * amplitude
+        let dip1Down = 4.5 * amplitude
+        let peak2Up = 4.0 * amplitude
+        let peak3Up = 2.0 * amplitude // stays cleanly below the top-right dot (y: 1.5..6.5)
 
         path.move(to: NSPoint(x: startX, y: baseline))
-        path.line(to: NSPoint(x: cx - 3.6, y: baseline))
-        path.line(to: NSPoint(x: cx - 1.6, y: baseline - peakUp))
-        path.line(to: NSPoint(x: cx + 0.4, y: baseline + peakDown))
-        path.line(to: NSPoint(x: cx + 2.4, y: baseline))
+        path.line(to: NSPoint(x: 3.2, y: baseline))
+        // 1st large peak & trough
+        path.line(to: NSPoint(x: 5.0, y: baseline - peak1Up))
+        path.line(to: NSPoint(x: 6.8, y: baseline + dip1Down))
+        // 2nd medium peak
+        path.line(to: NSPoint(x: 8.8, y: baseline - peak2Up))
+        path.line(to: NSPoint(x: 10.6, y: baseline))
+        // 3rd tiny trailing T-wave peak
+        path.line(to: NSPoint(x: 11.8, y: baseline))
+        path.line(to: NSPoint(x: 13.8, y: baseline - peak3Up))
+        path.line(to: NSPoint(x: 16.0, y: baseline))
+        // Full-width right baseline underneath the top-right dot
         path.line(to: NSPoint(x: endX, y: baseline))
         path.stroke()
     }
