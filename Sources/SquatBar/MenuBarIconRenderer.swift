@@ -2,63 +2,71 @@ import AppKit
 import SquatBarCore
 
 enum MenuBarIconRenderer {
-    static let beatDuration: TimeInterval = 0.48
+    static let beatDuration: TimeInterval = 0.45
 
-    /// Cycle length (beat + flat rest) by vitality stage.
+    /// Single-beat cycle length (beat + long flat rest) by vitality stage.
     /// Returns `nil` when dead (heartbeat stops).
     static func cycleDuration(for stage: VitalityStage) -> TimeInterval? {
         switch stage {
-        case .energetic, .worried:
-            return 2.0
+        case .energetic:
+            return 4.0
+        case .worried:
+            return 3.0
         case .squatTime:
-            return 1.3
+            return 2.0
         case .critical:
-            return 0.9
+            return 1.2
         case .dead:
             return nil
         }
     }
 
-    /// Asymmetric "Lub-Dub" double-beat amplitude in `[0, 1]` for a given elapsed time inside a cycle:
-    /// - `0.00–0.08s`: quick rise to 100% peak (Lub)
-    /// - `0.08–0.16s`: quick dip to 10%
-    /// - `0.16–0.26s`: secondary rise to 60% peak (Dub)
-    /// - `0.26–0.44s`: smooth return to baseline
-    /// - `> 0.44s`: completely flat rest (`0.0`)
+    /// Single-beat pulse envelope in `[0, 1]` for elapsed time inside a cycle:
+    /// - `0.00–0.14s`: quick rise to 100% peak
+    /// - `0.14–0.42s`: smooth fall back to baseline
+    /// - `> 0.42s`: completely flat rest (`0.0`)
     static func beatAmplitude(elapsedInCycle t: TimeInterval) -> CGFloat {
         guard t >= 0 && t < beatDuration else { return 0.0 }
-        if t < 0.08 {
-            return CGFloat(t / 0.08)
-        } else if t < 0.16 {
-            let p = (t - 0.08) / 0.08
-            return CGFloat(1.0 - 0.9 * p)
-        } else if t < 0.26 {
-            let p = (t - 0.16) / 0.10
-            return CGFloat(0.1 + 0.5 * p)
-        } else if t < 0.44 {
-            let p = (t - 0.26) / 0.18
-            return CGFloat(0.6 * (1.0 - p))
+        if t < 0.14 {
+            return CGFloat(t / 0.14)
+        } else if t < 0.42 {
+            let p = (t - 0.14) / 0.28
+            return CGFloat(1.0 - p)
         } else {
             return 0.0
         }
     }
 
-    /// Smooth sinusoidal breathing alpha in `[0.35, 1.0]` over a 2-second cycle.
-    static func breathingAlpha(at time: TimeInterval) -> CGFloat {
-        let phase = (time / 2.0).truncatingRemainder(dividingBy: 1.0)
-        let wave = 0.5 + 0.5 * sin(2.0 * .pi * phase)
-        return CGFloat(0.35 + 0.65 * wave)
+    /// Discrete on/off blink state for the top-right dot:
+    /// - Green (`>50%`): blinks once every 4.0s
+    /// - Yellow / Orange (`<=50%`, `<=40%`): blinks once every 2.0s
+    /// - Red (`<=20%`): blinks once every 1.0s
+    /// - Dead (`0%`): solid static red (always on, no blink)
+    static func isDotVisible(for stage: VitalityStage, at time: TimeInterval) -> Bool {
+        switch stage {
+        case .energetic:
+            let phase = time.truncatingRemainder(dividingBy: 4.0)
+            return phase < 3.5
+        case .worried, .squatTime:
+            let phase = time.truncatingRemainder(dividingBy: 2.0)
+            return phase < 1.6
+        case .critical:
+            let phase = time.truncatingRemainder(dividingBy: 1.0)
+            return phase < 0.65
+        case .dead:
+            return true
+        }
     }
 
     /// Renders a 23x18pt menu bar icon with:
-    /// - Main ECG heartbeat scaled to ~82% and shifted bottom-left for breathing room
+    /// - High-visibility single-beat ECG pulse shifted bottom-left for clean top-right dot clearance
     /// - Enlarged 5pt circular top-right status dot (or `||` when paused, `+` when recovering)
     /// - Static red icon when dead (`0%`)
     static func render(
         stage: VitalityStage,
         activityState: ActivityState = .counting,
         amplitude: CGFloat = 0.0,
-        dotAlpha: CGFloat = 1.0,
+        dotVisible: Bool = true,
         showNudge: Bool = false
     ) -> NSImage {
         let size = NSSize(width: 23, height: 18)
@@ -73,7 +81,7 @@ enum MenuBarIconRenderer {
             drawPhaseIndicator(
                 stage: stage,
                 activityState: activityState,
-                dotAlpha: isDead ? 1.0 : dotAlpha,
+                dotVisible: isDead ? true : dotVisible,
                 showNudge: showNudge
             )
             return true
@@ -86,15 +94,15 @@ enum MenuBarIconRenderer {
 
     private static func drawPulse(isDead: Bool, amplitude: CGFloat) {
         let path = NSBezierPath()
-        path.lineWidth = 1.5
+        path.lineWidth = 1.65
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
 
-        // Scaled down (~82%) and shifted ~1.2pt toward bottom-left for clean top-right dot clearance
-        let baseline: CGFloat = 12.2
+        // Shifted bottom-left with large vertical amplitude for clear visibility at 18pt
+        let baseline: CGFloat = 12.0
         let startX: CGFloat = 1.0
-        let endX: CGFloat = 14.8
-        let cx: CGFloat = 7.9
+        let endX: CGFloat = 15.2
+        let cx: CGFloat = 8.1
 
         if isDead || amplitude <= 0.005 {
             path.move(to: NSPoint(x: startX, y: baseline))
@@ -103,17 +111,16 @@ enum MenuBarIconRenderer {
             return
         }
 
-        let maxUp: CGFloat = 4.9
-        let maxDown: CGFloat = 2.8
+        let maxUp: CGFloat = 8.5
+        let maxDown: CGFloat = 4.5
         let peakUp = maxUp * amplitude
         let peakDown = maxDown * amplitude
 
         path.move(to: NSPoint(x: startX, y: baseline))
         path.line(to: NSPoint(x: cx - 3.6, y: baseline))
-        path.line(to: NSPoint(x: cx - 1.8, y: baseline - peakUp))
-        path.line(to: NSPoint(x: cx, y: baseline + peakDown))
-        path.line(to: NSPoint(x: cx + 1.8, y: baseline - peakUp * 0.45))
-        path.line(to: NSPoint(x: cx + 3.6, y: baseline))
+        path.line(to: NSPoint(x: cx - 1.6, y: baseline - peakUp))
+        path.line(to: NSPoint(x: cx + 0.4, y: baseline + peakDown))
+        path.line(to: NSPoint(x: cx + 2.4, y: baseline))
         path.line(to: NSPoint(x: endX, y: baseline))
         path.stroke()
     }
@@ -121,7 +128,7 @@ enum MenuBarIconRenderer {
     private static func drawPhaseIndicator(
         stage: VitalityStage,
         activityState: ActivityState,
-        dotAlpha: CGFloat,
+        dotVisible: Bool,
         showNudge: Bool
     ) {
         let baseColor: NSColor
@@ -136,7 +143,7 @@ enum MenuBarIconRenderer {
             baseColor = .systemRed
         }
 
-        baseColor.withAlphaComponent(dotAlpha).setFill()
+        baseColor.setFill()
 
         switch activityState {
         case .paused, .away:
@@ -161,7 +168,7 @@ enum MenuBarIconRenderer {
             ).fill()
 
         case .counting, .countingVideo:
-            // Enlarged 5.0pt circular dot in top-right with smooth breathing alpha
+            guard dotVisible else { return }
             let dotRect = NSRect(x: 17.0, y: 1.5, width: 5.0, height: 5.0)
             NSBezierPath(ovalIn: dotRect).fill()
         }
