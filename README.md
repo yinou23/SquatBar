@@ -2,7 +2,7 @@
 
 A lightweight, native macOS menu bar app that monitors sedentary computer use as a live heartbeat pulse icon, nudges you to stand up and do squats, and tracks daily and lifetime stats.
 
-## Features (v1.2)
+## Features (v1.3)
 - **Live heartbeat pulse menu bar icon:** Pulses in place faster as health drops, flatlines at 0%, and uses a color-coded upper-right status indicator (dot when active, `||` when paused, `+` when recovering).
 - **Smart activity tracking:** Detects keyboard/mouse input (`CGEventSource`) and active video/presentation display-sleep assertions (`IOKit`, excluding keep-awake tools like Amphetamine/Caffeine).
 - **Automatic pause & recovery:** Pauses after 3 minutes idle (+3% refund and grace-period death revert); recovers +2%/min after 5 minutes idle, sleep, screen lock, or offline time (only when `< 100%`, capping at 100% without clamping down overheal).

@@ -75,8 +75,8 @@ enum MenuBarIconRenderer {
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
 
-        // Full-width baseline (1.0 -> 22.0) with 3 decaying left-to-right ECG peaks:
-        // 1st large peak (-8.5pt) + dip (+4.5pt) -> 2nd medium peak (-4.0pt) -> 3rd tiny T-wave (-2.0pt)
+        // Full-width baseline (1.0 -> 22.0) with strictly 3 extrema shifted ~2pt right:
+        // 1st large upward spike (-8.5pt) -> 2nd smaller downward dip (+4.5pt) -> 3rd tiny upward bump (-2.2pt) -> flat baseline
         let baseline: CGFloat = 12.0
         let startX: CGFloat = 1.0
         let endX: CGFloat = 22.0
@@ -89,23 +89,19 @@ enum MenuBarIconRenderer {
         }
 
         let peak1Up = 8.5 * amplitude
-        let dip1Down = 4.5 * amplitude
-        let peak2Up = 4.0 * amplitude
-        let peak3Up = 2.0 * amplitude // stays cleanly below the top-right dot (y: 1.5..6.5)
+        let peak2Down = 4.5 * amplitude
+        let peak3Up = 2.2 * amplitude
 
         path.move(to: NSPoint(x: startX, y: baseline))
-        path.line(to: NSPoint(x: 3.2, y: baseline))
-        // 1st large peak & trough
-        path.line(to: NSPoint(x: 5.0, y: baseline - peak1Up))
-        path.line(to: NSPoint(x: 6.8, y: baseline + dip1Down))
-        // 2nd medium peak
-        path.line(to: NSPoint(x: 8.8, y: baseline - peak2Up))
-        path.line(to: NSPoint(x: 10.6, y: baseline))
-        // 3rd tiny trailing T-wave peak
-        path.line(to: NSPoint(x: 11.8, y: baseline))
-        path.line(to: NSPoint(x: 13.8, y: baseline - peak3Up))
-        path.line(to: NSPoint(x: 16.0, y: baseline))
-        // Full-width right baseline underneath the top-right dot
+        path.line(to: NSPoint(x: 5.2, y: baseline))
+        // 1st peak: large upward spike
+        path.line(to: NSPoint(x: 7.2, y: baseline - peak1Up))
+        // 2nd peak: smaller downward dip
+        path.line(to: NSPoint(x: 9.2, y: baseline + peak2Down))
+        // 3rd peak: tiny gentle upward bump
+        path.line(to: NSPoint(x: 11.4, y: baseline - peak3Up))
+        // Immediately return to flat horizontal baseline
+        path.line(to: NSPoint(x: 13.4, y: baseline))
         path.line(to: NSPoint(x: endX, y: baseline))
         path.stroke()
     }

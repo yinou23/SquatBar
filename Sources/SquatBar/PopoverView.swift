@@ -584,7 +584,7 @@ struct PopoverView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3"
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {
