@@ -37,36 +37,14 @@ enum MenuBarIconRenderer {
         }
     }
 
-    /// Discrete on/off blink state for the top-right dot:
-    /// - Green (`>50%`): blinks once every 4.0s
-    /// - Yellow / Orange (`<=50%`, `<=40%`): blinks once every 2.0s
-    /// - Red (`<=20%`): blinks once every 1.0s
-    /// - Dead (`0%`): solid static red (always on, no blink)
-    static func isDotVisible(for stage: VitalityStage, at time: TimeInterval) -> Bool {
-        switch stage {
-        case .energetic:
-            let phase = time.truncatingRemainder(dividingBy: 4.0)
-            return phase < 3.5
-        case .worried, .squatTime:
-            let phase = time.truncatingRemainder(dividingBy: 2.0)
-            return phase < 1.6
-        case .critical:
-            let phase = time.truncatingRemainder(dividingBy: 1.0)
-            return phase < 0.65
-        case .dead:
-            return true
-        }
-    }
-
     /// Renders a 23x18pt menu bar icon with:
-    /// - High-visibility single-beat ECG pulse shifted bottom-left for clean top-right dot clearance
-    /// - Enlarged 5pt circular top-right status dot (or `||` when paused, `+` when recovering)
+    /// - Full-width ECG baseline with a left-shifted high-visibility single-beat peak
+    /// - Solid, steady 5pt circular top-right status dot (or `||` when paused, `+` when recovering)
     /// - Static red icon when dead (`0%`)
     static func render(
         stage: VitalityStage,
         activityState: ActivityState = .counting,
         amplitude: CGFloat = 0.0,
-        dotVisible: Bool = true,
         showNudge: Bool = false
     ) -> NSImage {
         let size = NSSize(width: 23, height: 18)
@@ -77,11 +55,10 @@ enum MenuBarIconRenderer {
             (isDead ? NSColor.systemRed : NSColor.labelColor).setStroke()
             drawPulse(isDead: isDead, amplitude: amplitude)
 
-            // Top-right indicator colored by health level
+            // Solid top-right indicator colored by health level
             drawPhaseIndicator(
                 stage: stage,
                 activityState: activityState,
-                dotVisible: isDead ? true : dotVisible,
                 showNudge: showNudge
             )
             return true
@@ -98,10 +75,10 @@ enum MenuBarIconRenderer {
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
 
-        // Shifted bottom-left with large vertical amplitude for clear visibility at 18pt
+        // Full-width baseline (1.0 -> 22.0) underneath the top-right dot, with peak shifted left (cx = 8.1)
         let baseline: CGFloat = 12.0
         let startX: CGFloat = 1.0
-        let endX: CGFloat = 15.2
+        let endX: CGFloat = 22.0
         let cx: CGFloat = 8.1
 
         if isDead || amplitude <= 0.005 {
@@ -128,7 +105,6 @@ enum MenuBarIconRenderer {
     private static func drawPhaseIndicator(
         stage: VitalityStage,
         activityState: ActivityState,
-        dotVisible: Bool,
         showNudge: Bool
     ) {
         let baseColor: NSColor
@@ -168,7 +144,7 @@ enum MenuBarIconRenderer {
             ).fill()
 
         case .counting, .countingVideo:
-            guard dotVisible else { return }
+            // Solid, steady 5.0pt circular dot in top-right (y: 1.5..6.5, clear gap above baseline y = 12.0)
             let dotRect = NSRect(x: 17.0, y: 1.5, width: 5.0, height: 5.0)
             NSBezierPath(ovalIn: dotRect).fill()
         }

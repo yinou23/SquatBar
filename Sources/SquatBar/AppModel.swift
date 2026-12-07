@@ -28,7 +28,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var chartSeries: [DailyStatPoint] = []
     @Published private(set) var chartSummary: PeriodSummary = PeriodSummary()
     @Published private(set) var menuBarIcon: NSImage = MenuBarIconRenderer.render(
-        stage: .energetic, activityState: .counting, amplitude: 0, dotVisible: true, showNudge: false
+        stage: .energetic, activityState: .counting, amplitude: 0, showNudge: false
     )
     @Published private(set) var canUndoCheckIn: Bool = false
     @Published private(set) var lastUndoCount: Int?
@@ -109,7 +109,6 @@ final class AppModel: ObservableObject {
     private var secondsSinceLastSave: TimeInterval = 0
     private var beatCycleOrigin: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var lastRenderedAmplitude: CGFloat = -1
-    private var lastRenderedDotVisible: Bool = true
     private var savedRealSnapshot: RealStateSnapshot?
     private var undoSnapshot: UndoSnapshot?
     private var pendingGraceHitZeroDateKey: String?
@@ -315,20 +314,17 @@ final class AppModel: ObservableObject {
         let nowUptime = ProcessInfo.processInfo.systemUptime
         let elapsed = (nowUptime - beatCycleOrigin).truncatingRemainder(dividingBy: cycle)
         let amp = MenuBarIconRenderer.beatAmplitude(elapsedInCycle: elapsed)
-        let dotVisible = MenuBarIconRenderer.isDotVisible(for: stage, at: nowUptime)
 
-        // Skip redundant redraws during flat rest unless dot blink state flipped
-        guard abs(amp - lastRenderedAmplitude) >= 0.01 || dotVisible != lastRenderedDotVisible else {
+        // Zero redraws during flat rest once settled to baseline
+        guard abs(amp - lastRenderedAmplitude) >= 0.01 else {
             return
         }
 
         lastRenderedAmplitude = amp
-        lastRenderedDotVisible = dotVisible
         menuBarIcon = MenuBarIconRenderer.render(
             stage: stage,
             activityState: activityState,
             amplitude: amp,
-            dotVisible: dotVisible,
             showNudge: reminderPolicy.isDailyNudgeActive
         )
     }
@@ -486,24 +482,19 @@ final class AppModel: ObservableObject {
         chartSummary = statsBook.summary(lastDays: chartDays, endingAt: now)
 
         let amp: CGFloat
-        let dotVisible: Bool
         if activityState.isCounting, let cycle = MenuBarIconRenderer.cycleDuration(for: stage) {
             let nowUptime = ProcessInfo.processInfo.systemUptime
             let elapsed = (nowUptime - beatCycleOrigin).truncatingRemainder(dividingBy: cycle)
             amp = MenuBarIconRenderer.beatAmplitude(elapsedInCycle: elapsed)
-            dotVisible = MenuBarIconRenderer.isDotVisible(for: stage, at: nowUptime)
         } else {
             amp = 0.0
-            dotVisible = true
         }
         lastRenderedAmplitude = amp
-        lastRenderedDotVisible = dotVisible
 
         menuBarIcon = MenuBarIconRenderer.render(
             stage: stage,
             activityState: activityState,
             amplitude: amp,
-            dotVisible: dotVisible,
             showNudge: reminderPolicy.isDailyNudgeActive
         )
     }
