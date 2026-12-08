@@ -423,18 +423,26 @@ struct PopoverView: View {
             let canDecrement = count > 5
             let canIncrement = count < 100
 
+            let buttonHeight: CGFloat = 34
+            let buttonRadius: CGFloat = 8
+
             HStack(spacing: 10) {
                 Button {
                     model.checkIn(count: count)
                 } label: {
                     Label(t.didSquats(count), systemImage: "bolt.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 3)
+                        .frame(height: buttonHeight)
+                        .background(Color.accentColor)
+                        .cornerRadius(buttonRadius)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.regular)
+                .buttonStyle(.plain)
 
                 HStack(spacing: 5) {
                     Button {
@@ -443,11 +451,11 @@ struct PopoverView: View {
                         defaultCountText = "\(next)"
                     } label: {
                         Image(systemName: "minus")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(canDecrement ? .primary : .secondary.opacity(0.35))
-                            .frame(width: 22, height: 22)
+                            .frame(width: buttonHeight, height: buttonHeight)
                             .background(Color.primary.opacity(canDecrement ? 0.1 : 0.04))
-                            .cornerRadius(5)
+                            .cornerRadius(buttonRadius)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -459,11 +467,11 @@ struct PopoverView: View {
                         defaultCountText = "\(next)"
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(canIncrement ? .primary : .secondary.opacity(0.35))
-                            .frame(width: 22, height: 22)
+                            .frame(width: buttonHeight, height: buttonHeight)
                             .background(Color.primary.opacity(canIncrement ? 0.1 : 0.04))
-                            .cornerRadius(5)
+                            .cornerRadius(buttonRadius)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -490,21 +498,28 @@ struct PopoverView: View {
     private var statsRow: some View {
         HStack(spacing: 0) {
             statCell(label: t.alive, value: t.days(model.survivalStreak))
-            statCell(label: t.squats, value: "\(model.todaySquats)(\(model.todaySessions))")
-            statCell(label: t.screen, value: formatDuration(model.todayActiveSeconds))
+            statCell(label: t.squats, value: "\(model.todaySquats)(\(model.todaySessions))", dotColor: .green)
+            statCell(label: t.screen, value: formatDuration(model.todayActiveSeconds), dotColor: .blue)
         }
     }
 
-    private func statCell(label: String, value: String) -> some View {
+    private func statCell(label: String, value: String, dotColor: Color? = nil) -> some View {
         VStack(spacing: 2) {
             Text(value)
                 .font(.caption.bold().monospacedDigit())
                 .lineLimit(1)
-            Text(label)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            HStack(spacing: 3) {
+                if let dotColor {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 5, height: 5)
+                }
+                Text(label)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -584,7 +599,7 @@ struct PopoverView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4"
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {

@@ -68,9 +68,9 @@ struct L10n {
         switch lang {
         case .en:
             let word = count == 1 ? "squat" : "squats"
-            return "Did \(count) \(word)!"
+            return "\(count) \(word)!"
         case .cn:
-            return "完成\(count)个深蹲!"
+            return "\(count)个深蹲!"
         case .jp:
             return "\(count)回スクワット！"
         }
