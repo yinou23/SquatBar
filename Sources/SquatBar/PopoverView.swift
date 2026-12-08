@@ -443,6 +443,7 @@ struct PopoverView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .hideFocusRing()
 
                 HStack(spacing: 5) {
                     Button {
@@ -459,6 +460,7 @@ struct PopoverView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .hideFocusRing()
                     .disabled(!canDecrement)
 
                     Button {
@@ -475,6 +477,7 @@ struct PopoverView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .hideFocusRing()
                     .disabled(!canIncrement)
                 }
             }
@@ -599,7 +602,7 @@ struct PopoverView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5"
     }
 
     private func formatDuration(_ seconds: TimeInterval) -> String {
@@ -610,5 +613,16 @@ struct PopoverView: View {
             return "\(minutes)m"
         }
         return "\(hours)h\(minutes)m"
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func hideFocusRing() -> some View {
+        if #available(macOS 14.0, *) {
+            self.focusEffectDisabled()
+        } else {
+            self
+        }
     }
 }
